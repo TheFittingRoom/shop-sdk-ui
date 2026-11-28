@@ -2,7 +2,8 @@
 
 The Fitting Room's browser SDK. A React/TypeScript ESM library that brands embed
 on product pages to render virtual try-on, size recommendations, and avatar
-creation flows. Authenticates against Firebase and talks to `tfr-backend`.
+creation flows. Signs shoppers in to `tfr-backend`'s own accounts (since 6.0.0;
+Firebase before) and talks to it over HTTPS.
 
 Distributed via npm and served to consumers through unpkg. The SDK registers
 a `<tfr-widget>` custom element and exposes an `init()` entrypoint.
@@ -35,9 +36,9 @@ second command downloads the Chromium binary once; cached afterwards). Then
 `npm run test:e2e` runs the suite. Specs live under `tests/e2e/`; they boot
 the built bundle in headless Chromium against a static fixture page
 (`tests/e2e/fixtures/host.html`) that mimics the minimal contract the Shopify
-theme provides. Firebase is mocked via `InitParams.testHooks`
-(see `src/lib/firebase-mock.ts`); REST endpoints are mocked via
-`page.route()`. See AGENTS.md for the architecture and constraints.
+theme provides. The backend, accounts included, is faked with
+`page.route()` (`tests/e2e/mocks/api.ts`). See AGENTS.md for the
+architecture and constraints.
 
 For an interactive debug loop, `npm run watch-serve &` in one terminal and
 `npm run test:e2e:ui` in another — Playwright reuses the live-rebuilt
@@ -199,22 +200,22 @@ one. Which pointer depends on how the consumer loads the SDK:
 ## Environments
 
 `init({ environment })` selects one of the profiles in
-`src/lib/config.ts`. Each backend host verifies Firebase ID tokens
-against exactly one Firebase project, so the SDK must sign users in to
-that project or every authenticated call fails.
+`src/lib/config.ts`. Each backend writes frames to one environment's
+assets bucket, so the SDK must read frames from that bucket.
 `tests/e2e/environment-contract.spec.ts` pins the pairings below;
 change the table and the test together.
 
-| `environment` | API host | Firebase project | Asset base | Release channel |
-|---|---|---|---|---|
-| `development` | `tfr.dev.thefittingroom.xyz` | `fittingroom-dev-5d248` | `objects.infra.thefittingroom.xyz/tfr-assets-dev` | The highest published 5.x, via the theme's `PROD_URL` (`unpkg.com/@thefittingroom/shop-ui@5`); live on publish, `latest` is not involved |
-| `local` | `localhost:8080` | `fittingroom-dev-5d248` | `localhost:9000/tfr-assets-dev` | Local `dist/index.js` from `npm run watch-serve`, selected with `?tfr-source=local` |
-| `production` | none yet | | | `init` fails with "not available yet"; use `development` |
+| `environment` | API host | Asset base | Release channel |
+|---|---|---|---|
+| `development` | `tfr.dev.thefittingroom.xyz` | `objects.infra.thefittingroom.xyz/tfr-assets-dev` | The highest published 5.x, via the theme's `PROD_URL` (`unpkg.com/@thefittingroom/shop-ui@5`); live on publish, `latest` is not involved |
+| `local` | `localhost:8080` | `localhost:9000/tfr-assets-dev` | Local `dist/index.js` from `npm run watch-serve`, selected with `?tfr-source=local` |
+| `production` | none yet | | `init` fails with "not available yet"; use `development` |
 
-The shared backend at `tfr-synteq.thefittingroom.xyz` also verifies
-tokens against `fittingroom-dev-5d248`; it is not a production host. A
-`production` profile will be added together with a backend that
-verifies tokens against `fittingroom-prod`.
+**SDK 6 needs the backend's own accounts** (tfr-backend `develop`, WEB-109),
+which the hosts above don't run yet. The new infrastructure's environments
+(dev, staging, production) get their profiles here when they have hostnames
+(WEB-123). Release 6.0.0 as a major only once its backend is live, and move
+the theme to `@6` with it: the theme's `@5` keeps stores on 5.x meanwhile.
 
 There was also a `demo` profile for the hosted demo server
 (`demo.thefittingroom.xyz`); the server was retired in 2026-11 and the

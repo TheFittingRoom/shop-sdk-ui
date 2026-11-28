@@ -17,7 +17,7 @@ both `<dir>/AGENTS.md` and `<dir>/CLAUDE.md` (the latter containing just
 ## Overview
 
 The Fitting Room's browser SDK: a React/TypeScript ESM library that brands embed on
-product pages. Authenticates against Firebase, talks to `tfr-backend` over HTTPS,
+product pages. Signs shoppers in to `tfr-backend`'s own accounts and talks to it over HTTPS,
 and renders a `<tfr-widget>` custom element.
 
 ## Build and distribution
@@ -166,50 +166,33 @@ builds the bundle, serves the repo with `npm run serve`, and loads
 `local-repo/shopify/assets/tfr.js`. Run them with `npm run test:e2e` (or
 `npm run test:e2e:ui` to debug interactively).
 
-**Firestore queries are plain data, not Firebase constraint objects.**
-`IFirestoreManager.queryDocs` takes `QueryFilter[]` (`{ field, op: '==', value }`)
-rather than the `QueryFieldFilterConstraint` objects `where()` returns.
-`FirestoreManager` translates them into `where(...)` internally, so the
-Firebase-specific shape stops at that class.
+**The SDK under test is the real one; the backend is faked by route.**
+`tests/e2e/mocks/api.ts` answers every REST call with Playwright
+`page.route()`: size recommendations, style categories, VTO, demo avatars,
+and, through `FakeAccounts`, the backend's accounts (`POST /v1/auth/sign-in`,
+`sign-up`, `sign-out`, `password-reset`, `GET`/`PATCH /v1/me`) and the style
+lookup (`GET /v1/brands/:id/styles?external_id=`). Per-test overrides drive
+error paths and edge cases. `bootSdk` seeds the session token in localStorage
+for a signed-in test and returns the `FakeAccounts`, so a test can change
+what the backend holds (`setProfile`, which also makes the SDK fetch it) or
+read what was sent (`signUps`, `patches`, `signOuts`, `passwordResets`,
+`meRequests`, `styleLookups`). Profiles are `TestProfile` (`Me` without the
+id and email, which come from the account); styles are seeded loosely
+(`TestStyle`), with only the fields the SDK reads.
 
-The reason is that those constraint objects are opaque — field, operator and
-value live on private members — so `MockFirestoreManager` could not honour them
-and returned *every* doc in a collection regardless of the query. Two documents
-in one collection were therefore indistinguishable: every lookup got the first,
-which blocked any test needing two distinct products. Only equality is
-modelled, because only equality is used; widening to Firebase's full
-`WhereFilterOp` would let callers write comparisons the mock silently does not
-apply, so a test would pass while filtering nothing.
+**Test hooks only reach in, they swap nothing.** `InitParams.testHooks`
+(`src/lib/test-hooks.ts`) has `device` (force a layout) and `onAuth`, which
+hands the host page the auth manager (`window.__TFR_TEST_AUTH__`) so a test
+can sign in or refresh the profile while an overlay stays open. Production
+callers MUST NOT set it. Until SDK 6 the hooks swapped Firebase for in-memory
+mocks; with the real auth code under test, a test that forgets a route sends
+it to `localhost:8080` (the `local` environment), nowhere real.
 
-**Firebase is mocked, not emulated.** `src/lib/firebase-mock.ts` provides
-`MockAuthManager` and `MockFirestoreManager` that satisfy the `IAuthManager` /
-`IFirestoreManager` interfaces. They're activated via `InitParams.testHooks`
-— a data-only test hatch. The branch lives in exactly one place, at the top
-of `_init` in `src/lib/firebase.ts`; no other file in `src/` knows about test
-mode, and no `window.X` lookup happens in the SDK itself (the test host
-fixture reads `window.__TFR_TEST_CONFIG__` and threads it into `init`).
-
-Production callers MUST NOT set `InitParams.testHooks`. The field is
-namespaced and documented as test-only.
-
-**Any of `testHooks.auth`, `testHooks.accounts` or `testHooks.firestore`
-switches the mocks on; nothing else does.** A test with none of them runs
-against **real Firebase** (the dev project). `accounts` was added to that
-list after a signed-out sign-up test that only listed accounts created a real
-account (`taken@example.com`) in the dev project. `bootSdk` now always sets
-`accounts` (empty by default), so every e2e test runs on the mocks; a test
-that builds its own `testHooks` must do the same.
-
-`MockAuthManager.signUp` creates uid `signup-<email>` and refuses an email the
-seeded user or `accounts` already has (`auth/email-already-in-use`). No
-profile exists until the test writes `users/<uid>` through
-`window.__TFR_TEST_MOCKS__`, as the backend's Firestore sync would.
-
-REST endpoints (`/v1/styles/{id}/recommendation`, `/v1/style-categories`,
-`/v1/style-category-groups`, `/v1/vto-compositions`, `PUT /v1/users/{uid}`,
-`PUT /v1/users/{uid}/gender`, `/v1/demo-avatars/{gender}`) are mocked via Playwright
-`page.route()` from `tests/e2e/mocks/api.ts`. Per-test overrides drive error
-paths and edge cases.
+**Seeds are shaped like the backend's answers.** The Set fixture
+(`TEST_CONTAINER_SEEDED_STYLE`) has piece asset rows without `colorway_name`
+and the pieces' `colorways` listed, as `GET /v1/brands/:id/styles` answers
+(the backend leaves the name empty on rows embedded in a style). Adding the
+name back would hide the SDK's lookup from every Set test.
 
 `npm run check` stays cheap (tsc + ESLint + Prettier). `npm run test` runs the
 e2e suite. CI runs both — see `.github/workflows/build.yml`.
@@ -264,16 +247,19 @@ phone; signed-out screens by default). It deliberately doesn't use
 site loading from localhost unless the user has allowed it.
 
 **Signed in on the real store:** `--storage-state <file>` runs it as the test
-account saved in a Playwright storage state, against the real dev backend and
-Firebase (the e2e suite mocks both). local-deployment's `scripts/login.sh
+account saved in a Playwright storage state, against the real dev backend
+(the e2e suite mocks it). **Until the new infrastructure has its environments
+(WEB-109 step 8b), the storage states local-deployment writes are Firebase
+sessions, which SDK 6 doesn't read**; this mode needs them redone for the
+own-auth session (`tfr:session:v1` in the storefront's localStorage). local-deployment's `scripts/login.sh
 <account>` writes those files (`local-data/sessions/<account>.storage.json`);
 a person runs it, agents only use the result (local-deployment AGENTS.md,
 "People create sessions"). It shoots the product page and the first signed-in
 screen, and exits non-zero if the session didn't sign in. VTO requests are
 blocked unless `--allow-renders` (the try-on then shows "Couldn't load the
 try-on", and the run logs the block): a render on dev costs sim-vis time, so
-ask before allowing one. Signed in, the page never goes network-idle (the
-SDK's Firestore listener), so that run waits for `load`.
+ask before allowing one. The run waits for `load`, not network-idle: a
+shopper whose avatar is rendering polls `GET /v1/me`.
 
 Two things the storefront run caught that the e2e host page never showed:
 
@@ -291,10 +277,10 @@ Two things the storefront run caught that the e2e host page never showed:
 
 `InitParams.environment` is an `EnvName` (`development` | `local`;
 `production` is in the enum but `getConfig` throws for it because no production
-backend exists yet). `src/lib/config.ts` maps each to firebase/api/asset/frames
-URLs; `tests/e2e/environment-contract.spec.ts` pins which Firebase project each
-API host is paired with, and every host today verifies tokens against the dev
-project. `development` points at the shared dev backend
+backend exists yet). `src/lib/config.ts` maps each to api/asset/frames URLs;
+`tests/e2e/environment-contract.spec.ts` pins which assets bucket each API
+host is paired with. The new infrastructure's environments (dev, staging,
+production) have no hostnames yet; `config.ts` marks where they go. `development` points at the shared dev backend
 (`tfr.dev.thefittingroom.xyz`);
 `local` points at the `local-deployment` Docker stack on the developer's host
 (`http://localhost:8080`, s3proxy at `:9000`). The Shopify theme defaults to
@@ -306,6 +292,64 @@ The e2e harness (`host.html`, `bootSdk`) runs on `local`: every request is
 mocked by path, so the host only matters for a request a test forgot to mock,
 and localhost sends that nowhere real. Don't switch it to `development`.
 
+## Accounts and sessions (WEB-109, SDK 6)
+
+**Release this as 6.0.0 (major), and only once the backend with own accounts
+is live; move the theme to `@6` with it.** The theme loads `@5`, so 5.x stays
+on stores until then.
+
+The backend owns accounts; Firebase is gone. `src/lib/auth.ts`:
+
+- **Sessions.** Sign-in and sign-up (`POST /v1/auth/sign-in`, `/sign-up`)
+  answer with an opaque session token and the profile. The token is kept in
+  localStorage under `tfr:session:v1`, so one per storefront origin, and sent
+  as `Authorization: Bearer`. At init a stored token is checked with
+  `GET /v1/me`; a 401 forgets it. A 401 on any later call signs the shopper
+  out (`handleUnauthorized`): a password change elsewhere, or a sign-out on
+  another device, ends the session. Sign-out also ends it on the backend.
+- **The profile is `GET /v1/me`** (`UserProfile` = the generated `Me`).
+  There are no push updates, so it is fetched again: every
+  `AVATAR_PENDING_POLL_MS` (5 s) while the avatar is `PENDING` (sim-vis
+  renders in 10-15 s), and whenever the tab becomes visible, so an avatar
+  scanned in the app shows when the shopper comes back. Nothing polls
+  otherwise.
+- **Other tabs:** a sign-in or sign-out in another tab of the same storefront
+  is followed, through the `storage` event.
+- **Password reset** is `POST /v1/auth/password-reset`; the emailed link
+  opens the company website's reset page, so the SDK never confirms a reset.
+- **The style lookup** is `GET /v1/brands/:id/styles?external_id=`
+  (`api.getStyleByBrandExternalId`); a 404 is "no style", cached for the page
+  like a hit (`database.ts`). Shoppers see published styles only.
+- **A Set piece's colorway name** comes from the piece's `colorways` by
+  `colorway_id` when the asset row has none (`pieceColorwayName` in
+  `product.ts`): the backend leaves `colorway_name` empty on rows embedded in
+  a style.
+- No login history is written any more (the old `user_logging` Firestore
+  collection had no reader).
+
+Guarded by `e2e/auth-session.spec.ts` and the sign-up and gender tests in
+`demo-avatar.spec.ts`. Each mutant below, applied to `src/` alone, failed
+the test named (2026-11-28, all caught):
+
+| Mutant | Fails |
+|---|---|
+| no session restored at load | signing out ends the session |
+| a 401 from the API ignored | a 401 from the API signs the shopper out |
+| a revoked stored session kept | forgotten at load |
+| sign-out not sent to the backend | signing out ends the session |
+| sign-in not stored | signing in keeps the session |
+| no polling while PENDING | polled until it is ready |
+| polling whatever the status | is not polled |
+| no refetch on returning to the tab | coming back to the tab |
+| another tab's sign-out / sign-in ignored | signing out / in in another tab |
+| a missing style not cached | no style for |
+| Set piece names only from `colorway_name` | `container-vto.spec.ts` |
+| password reset not sent | forgot password |
+| email in use (409) not recognised | already has an account |
+| sign-up without the gender | sign-up creates the account |
+| chosen gender not published | no gender chooses a demo avatar first |
+| any profile refresh counted as a new avatar | `vto-prefetch.spec.ts` "a new avatar while quick view stays open" |
+
 ## Frame URL rewriting
 
 Frame paths are bare (e.g. `user-X/avatar-N/frames/image_K.{ext}` for avatar,
@@ -315,8 +359,8 @@ sim-vis chooses the render format (PNG historically, JPEG as of WEB-12), the
 backend derives the stored path from the bytes, and the SDK just consumes
 whatever path it is given. Nothing here may pattern-match on `.png`.
 
-Avatar frames arrive on the Firestore
-user doc; VTO frames come back directly in the `/v1/vto-compositions` API
+Avatar frames arrive on the profile
+(`GET /v1/me` `avatar_frames`); VTO frames come back directly in the `/v1/vto-compositions` API
 response. The SDK prepends the configured `frames.baseUrl` (per-env in
 `config.ts`) at the consumption site. Helper: `applyFrameBaseUrl` in
 `src/lib/util.ts`. It also strips the host from any legacy host-prefixed URLs,
@@ -834,20 +878,18 @@ use (tfr-backend `AGENTS.md` → "Demo avatars"); the SDK mirrors that decision
 so what it shows matches what was rendered.
 
 **Which avatar — `src/lib/user-avatar.ts`.** `userAvatarFromProfile` turns
-the Firestore profile into `store.userAvatar`:
+the profile (`GET /v1/me`) into `store.userAvatar`:
 
-- `own` — `avatar_frames` present **or** `avatar_status === 'CREATED'`. Both
-  halves matter. The status covers the avatar sync, which rewrites the whole
-  user doc and adds `avatar_frames` back a moment later (without it, a
-  shopper with an avatar and a gender flickers to the demo one; guarded by
-  `vto-prefetch.spec.ts` "a new avatar while quick view stays open"). The
+- `own` — `avatar_frames` present **or** `avatar_status === 'CREATED'`. The
   frames cover a re-scan (`PENDING`) or a failed render (`NOT_CREATED`), where
-  the previous avatar is still theirs — the backend uses it too.
+  the previous avatar is still theirs — the backend uses it too. The status
+  half covered the Firestore sync, which rewrote the user doc and added the
+  frames back a moment later; `/v1/me` answers whole, so it is now
+  belt-and-braces, and no test can tell it from the frames half.
 - `demo` — no own avatar, `gender` is `female` or `male`.
 - `needs_gender` — neither (an app account that never scanned). Quick view
   and the fitting room show `GenderPrompt` instead of the try-on; choosing
-  calls `PUT /v1/users/:uid/gender` and patches the profile locally rather
-  than waiting for the Firestore sync.
+  calls `PATCH /v1/me` and publishes the profile it answers with.
 
 `userHasAvatar` and the redirect to the get-app screen for shoppers without
 an avatar are gone.
@@ -885,15 +927,13 @@ layouts can place them unconditionally:
 
 **Sign-up (`overlays/sign-up.tsx`, OverlayName.SIGN_UP)**, from the landing
 screen's "Try it now, scan later" and the sign-in screen's "Create one.": email,
-password (Firebase's 6-character minimum), name, Female/Male, and the 18+ and
-Terms/Privacy checkboxes (`config.links`), all required. It does what the
-mobile app does: `authManager.signUp` (Firebase), then `api.putUser` with
-`gender`, then refreshes the token so it carries the role the backend just
-assigned. If the Firebase account was created but `putUser` failed, the
-shopper is still signed in to it and the next submit skips straight to
-`putUser` (signing up again would fail with "email already in use"). The
-profile doc appears once the backend's Firestore sync runs; until then the
-overlay shows Loading.
+password (6 characters minimum, the backend's), name, Female/Male, and the
+18+ and Terms/Privacy checkboxes (`config.links`), all required. One call,
+`POST /v1/auth/sign-up`, creates the account with all of them and signs in;
+it answers with the session and the profile, so the try-on starts at once. A
+failed sign-up created nothing and can simply be submitted again. The
+backend's 409 (email has an account) offers sign-in; a 400 naming the email
+or password marks that field.
 
 **Landing screen:** "Try before you scan with a demo avatar", a white
 "Try it now, scan later" button (Button variant `secondary`), "OR", then
@@ -919,14 +959,13 @@ caught):
 | no pill on mobile try-on | mobile |
 | demo avatarKey blank | own avatar arrives |
 | no `avatar_frames` clause in `userAvatarFromProfile` | PENDING / NOT_CREATED keep their own avatar |
-| no `CREATED` clause | `vto-prefetch.spec.ts` "a new avatar while quick view stays open" |
+| no `CREATED` clause | (no longer caught: `/v1/me` answers whole, see above) |
 | own frames shown for a demo shopper | a demo shopper sees the demo avatar |
 | no gender prompt (quick view) | no gender chooses first; saving the gender fails |
 | product data loads without a gender | no gender chooses first (no requests before choosing) |
 | gender not patched locally | no gender chooses first |
 | gender save failure silent | saving the gender fails |
-| `putUser` without gender | sign-up creates the account |
-| retry signs up to Firebase again | retries only the record |
+| sign-up without the gender | sign-up creates the account |
 | no email / password / gender check | sign-up creates the account; malformed email (email, password) |
 | email in use offers no sign in | already has an account |
 | intro video never plays | landing screen |
@@ -1167,7 +1206,7 @@ can dep on the whole object.
 ## Definition of done
 
 A change is not complete until every box below is checked. The `init` /
-gen / Firestore-conventions notes above are easy to drift from when
+gen / accounts notes above are easy to drift from when
 files move or shapes change — keep AGENTS.md edits in the same change as
 the code they describe.
 
@@ -1177,21 +1216,19 @@ the code they describe.
 - [ ] `npm run check` (tsc --noEmit + ESLint + Prettier) clean
 - [ ] `npm run build` produces `dist/index.js` without errors
 - [ ] `npm run test:e2e` passes (locally or in CI)
-- [ ] If the change touches Firebase, the REST API, the `_init` sequence, or
+- [ ] If the change touches the REST API, accounts, the `_init` sequence, or
       the `InitParams` shape: e2e fixtures (`tests/e2e/fixtures/host.html`,
-      `tests/e2e/fixtures/seed.ts`, `tests/e2e/mocks/api.ts`) still match the
-      contract, and `MockAuthManager` / `MockFirestoreManager` still satisfy
-      `IAuthManager` / `IFirestoreManager`
+      `tests/e2e/fixtures/seed.ts`, `tests/e2e/mocks/api.ts`, `FakeAccounts`)
+      still answer as the backend does
 - [ ] If consumed any new or changed backend types: `npm run gen-types`
       ran and the `src/api/gen/*` diff is committed in the same change
 - [ ] If a new `_init` step was added: placed correctly in the `init`
       function in `src/index.tsx` relative to the steps it depends on,
       and any module-scoped `let` variable + accessor pattern is
       consistent with sibling modules
-- [ ] If a new Firestore subscription was added: an `Unsubscribe` is
-      tracked and torn down on unmount or auth-state change (see
-      `AuthManager.listenToUserProfileUnsub` in `src/lib/firebase.ts` for
-      the pattern)
+- [ ] If a new timer or listener was added (a poll, a storage or
+      visibility listener): it stops when it should (sign-out, the condition
+      ending), as `AuthManager.schedulePoll` / `clearPoll` do
 - [ ] Demo storefront round-trip verified with `?tfr-source=local` for any
       user-visible change (or noted explicitly when the change can't be
       visually verified)
