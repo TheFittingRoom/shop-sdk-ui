@@ -1,9 +1,4 @@
-import type {
-  FirestoreChildStyle,
-  FirestoreColorwaySizeAsset,
-  FirestoreSetSizeMapping,
-  FirestoreSize,
-} from '@/api/gen/responses'
+import type { ColorwaySizeAsset, SetSizeMapping, Style } from '@/api/gen/responses'
 import type {
   FitClassification,
   MeasurementLocationFit,
@@ -12,7 +7,6 @@ import type {
   VtoCompositionItem,
 } from '@/lib/api'
 import { getSizeRecommendation as apiGetSizeRecommendation, getVtoOwnerGeneration } from '@/lib/api'
-import type { FirestoreStyle } from '@/lib/database'
 import { getStyleByExternalId } from '@/lib/database'
 import { getLogger } from '@/lib/logger'
 import { getStaticData, useMainStore } from '@/lib/store'
@@ -21,23 +15,21 @@ import { canTryOn } from '@/lib/user-avatar'
 
 export type { FitClassification, MeasurementLocationFit, SizeFit, SizeFitRecommendation }
 
-export type Style = FirestoreStyle
+export type { Style }
 
-// Container-style narrowed views. Tygo emits FirestoreStyle.children /
-// set_size_mappings as `any[]` because Go's ToFirestoreStruct declares
-// them as `[]interface{}` — but the runtime shape is
-// FirestoreChildStyle[] / FirestoreSetSizeMapping[] respectively. Same
-// story for the sibling embedded arrays (children[].sizes,
-// children[].colorway_size_assets), which are structured but come
-// through as `any[]`. Everything below assumes that runtime shape.
-type FirestoreChildStyleWithNested = FirestoreChildStyle & {
-  sizes?: FirestoreSize[]
-  colorway_size_assets?: FirestoreColorwaySizeAsset[]
+// A Suits & Sets container's pieces (each a Style with its sizes, colorways
+// and asset rows) and its size mappings, as GET /v1/brands/:id/styles embeds
+// them on the parent.
+export interface ContainerStyleData {
+  children: Style[]
+  setSizeMappings: SetSizeMapping[]
 }
 
-export interface ContainerStyleData {
-  children: FirestoreChildStyleWithNested[]
-  setSizeMappings: FirestoreSetSizeMapping[]
+// pieceColorwayName is the colorway an asset row of a Set piece belongs to.
+// Read from the piece's colorways by id when the row doesn't carry the name
+// (the backend leaves colorway_name empty on rows embedded in a style).
+function pieceColorwayName(piece: Style, csa: ColorwaySizeAsset): string | undefined {
+  return csa.colorway_name || piece.colorways?.find((c) => c.id === csa.colorway_id)?.name
 }
 
 export interface LoadedProductData {
@@ -152,8 +144,8 @@ export async function loadProductData(externalId: string): Promise<LoadedProduct
 
   const container = style.is_container
     ? {
-        children: (style.children as FirestoreChildStyleWithNested[] | undefined) ?? [],
-        setSizeMappings: (style.set_size_mappings as FirestoreSetSizeMapping[] | undefined) ?? [],
+        children: style.children ?? [],
+        setSizeMappings: style.set_size_mappings ?? [],
       }
     : undefined
 
@@ -283,7 +275,7 @@ export function resolveContainerChildCSAs(
       }
       ownerChildIdx = i
       const csa = (child.colorway_size_assets ?? []).find(
-        (a) => a.size_id === size.id && a.colorway_name === parentColorwayName,
+        (a) => a.size_id === size.id && pieceColorwayName(child, a) === parentColorwayName,
       )
       if (csa) {
         matchedCsaId = csa.id
@@ -299,7 +291,7 @@ export function resolveContainerChildCSAs(
         childSizeId: mapping.child_size_id,
         ownerChildIdx,
         ownerChildFound: owner != null,
-        ownerColorwayNames: owner ? (owner.colorway_size_assets ?? []).map((a) => a.colorway_name) : [],
+        ownerColorwayNames: owner ? (owner.colorway_size_assets ?? []).map((a) => pieceColorwayName(owner, a)) : [],
         ownerChildSizeIds: owner ? (owner.sizes ?? []).map((s) => s.id) : [],
       })
       return null

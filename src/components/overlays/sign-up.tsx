@@ -3,8 +3,7 @@ import { Button, ButtonT } from '@/components/button'
 import { LinkT } from '@/components/link'
 import { ContentModal } from '@/components/modal'
 import { Text, TextT } from '@/components/text'
-import { putUser } from '@/lib/api'
-import { getAuthManager } from '@/lib/firebase'
+import { AuthError, getAuthManager } from '@/lib/auth'
 import { useTranslation } from '@/lib/locale'
 import { getLogger } from '@/lib/logger'
 import { getStaticData, useMainStore } from '@/lib/store'
@@ -19,19 +18,15 @@ export interface SignUpOverlayProps extends OverlayProps {
 
 const logger = getLogger('sign-up')
 
-// Firebase's default password policy.
+// The backend's minimum (Firebase's, kept when accounts moved; WEB-121).
 const MIN_PASSWORD_LENGTH = 6
 
 type FieldErrors = Partial<Record<'email' | 'password' | 'name' | 'gender' | 'age' | 'terms', string>>
 
 // SignUpOverlay creates an account in the SDK (WEB-25), the same account the
-// mobile app creates: a Firebase account, then the account record
-// (PUT /v1/users/:uid) with the name, the 18+ and terms flags, and the gender
-// that picks the demo avatar the shopper tries on with until they scan.
-//
-// If the Firebase account is created but the account record isn't, the
-// shopper is left signed in to it, and submitting again only retries the
-// record — signing up again would fail with "email already in use".
+// mobile app creates: POST /v1/auth/sign-up with the email and password, the
+// name, the 18+ and terms flags, and the gender that picks the demo avatar
+// the shopper tries on with until they scan. It signs in to the new account.
 export default function SignUpOverlay({ returnToOverlay }: SignUpOverlayProps) {
   const { t } = useTranslation()
   const closeOverlay = useMainStore((state) => state.closeOverlay)
@@ -160,22 +155,18 @@ export default function SignUpOverlay({ returnToOverlay }: SignUpOverlayProps) {
 
       async function signUp(chosenGender: DemoGender) {
         setSubmitting(true)
-        const authManager = getAuthManager()
         try {
-          // Already signed in to this email: a previous attempt created the
-          // Firebase account but not the account record.
-          if (authManager.getAuthUser()?.email !== email) {
-            await authManager.signUp(email, password)
-          }
-          await putUser({
+          // One call creates the account, with everything the form asked
+          // for, and signs in to it.
+          await getAuthManager().signUp({
+            email,
+            password,
             full_name: fullName,
             is_gte_18: isGte18,
             is_tos_accepted: isTosAccepted,
+            job: '',
             gender: chosenGender,
           })
-          // The backend gave the new account its role; fetch a token that
-          // carries it.
-          await authManager.getAuthToken(true)
           if (returnToOverlay) {
             openOverlay(returnToOverlay)
           } else {
@@ -183,13 +174,16 @@ export default function SignUpOverlay({ returnToOverlay }: SignUpOverlayProps) {
           }
         } catch (error) {
           logger.logError('Sign up failed:', { error })
-          const code = (error as { code?: string } | null)?.code
-          if (code === 'auth/email-already-in-use') {
+          // The backend's answers (tfr-backend auth_endpoints.go): 409 for an
+          // email with an account, 400 naming the email or password.
+          const status = error instanceof AuthError ? error.status : 0
+          const message = error instanceof AuthError ? error.message : ''
+          if (status === 409) {
             setErrors({ email: t('sign-up.email_in_use') })
             setEmailInUse(true)
-          } else if (code === 'auth/invalid-email') {
+          } else if (status === 400 && /email/i.test(message)) {
             setErrors({ email: t('sign-in.invalid_email') })
-          } else if (code === 'auth/weak-password') {
+          } else if (status === 400 && /password/i.test(message)) {
             setErrors({ password: t('sign-up.password_too_short', { count: MIN_PASSWORD_LENGTH }) })
           } else {
             setFormError(t('sign-up.failed'))

@@ -1,4 +1,5 @@
-import { getDemoAvatar, putUserGender } from '@/lib/api'
+import { getDemoAvatar, patchMeGender } from '@/lib/api'
+import { getAuthManager } from '@/lib/auth'
 import { getLogger } from '@/lib/logger'
 import { useMainStore } from '@/lib/store'
 import type { DemoGender } from '@/lib/user-avatar'
@@ -8,9 +9,8 @@ const logger = getLogger('demo-avatar')
 const loading = new Set<DemoGender>()
 
 // loadDemoAvatarFrames fetches the demo avatar for gender into the store,
-// once. Its frames are not on the shopper's own Firestore doc: the backend
-// keeps them off it, because the mobile app shows users/{uid}.avatar_frames
-// as the user's own avatar.
+// once. Its frames are never the shopper's own avatar_frames (GET /v1/me): the
+// mobile app shows those as the user's own avatar.
 function loadDemoAvatarFrames(gender: DemoGender) {
   if (useMainStore.getState().demoAvatarFrames[gender] || loading.has(gender)) {
     return
@@ -62,14 +62,8 @@ export function useIsDemoAvatar(): boolean {
   return useMainStore((state) => state.userAvatar?.kind === 'demo')
 }
 
-// chooseDemoGender saves the shopper's gender, which picks their demo avatar.
-// The profile is updated locally straight away rather than waiting for the
-// backend's Firestore sync, so the try-on can start; the synced doc that
-// follows carries the same value.
+// chooseDemoGender saves the shopper's gender, which picks their demo avatar,
+// and publishes the profile PATCH /v1/me answers with, so the try-on can start.
 export async function chooseDemoGender(gender: DemoGender): Promise<void> {
-  await putUserGender(gender)
-  const { userProfile, setUserProfile } = useMainStore.getState()
-  if (userProfile) {
-    setUserProfile({ ...userProfile, gender })
-  }
+  getAuthManager().setUserProfile(await patchMeGender(gender))
 }

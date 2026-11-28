@@ -60,7 +60,6 @@
     "@emotion/react": "^11.14.0",
     "bowser": "^2.13.1",
     "dayjs": "^1.11.19",
-    "firebase": "^12.5.0",
     "i18next": "^25.7.3",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",

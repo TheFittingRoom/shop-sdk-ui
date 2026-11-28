@@ -1,13 +1,4 @@
 export interface Config {
-  firebase: {
-    apiKey: string
-    authDomain: string
-    projectId: string
-    storageBucket: string
-    messagingSenderId: string
-    appId: string
-    measurementId: string
-  }
   api: {
     baseUrl: string
     // Client-side abort timeout (ms) for the synchronous VTO request, which
@@ -73,20 +64,13 @@ const SHARED_CONFIG = {
   },
 } as const
 
-// Each API host verifies Firebase ID tokens against exactly one project, so
-// firebase.projectId must be that project or every authenticated call fails.
-// tests/e2e/environment-contract.spec.ts pins the pairing per host.
+// The environments of the new infrastructure (dev, staging, production;
+// WEB-109) have no hostnames yet: add them here when they do, with the API,
+// the assets and the frames bases of each (WEB-123). Until then `development`
+// is the current shared dev backend, which goes away with the old
+// infrastructure.
 const CONFIGS: Record<Exclude<EnvName, EnvName.PRODUCTION>, Config> = {
   [EnvName.DEVELOPMENT]: {
-    firebase: {
-      apiKey: 'AIzaSyDfjBWzpmzb-mhGN8VSURxzLg6nkzmKUD8',
-      authDomain: 'fittingroom-dev-5d248.firebaseapp.com',
-      projectId: 'fittingroom-dev-5d248',
-      storageBucket: 'fittingroom-dev-5d248.appspot.com',
-      messagingSenderId: '2298664147',
-      appId: '1:2298664147:web:340bda75cd5d25f3997026',
-      measurementId: 'G-B7GDQ1Y9LL',
-    },
     api: {
       baseUrl: 'https://tfr.dev.thefittingroom.xyz',
       vtoTimeoutMs: 120000,
@@ -109,15 +93,6 @@ const CONFIGS: Record<Exclude<EnvName, EnvName.PRODUCTION>, Config> = {
     ...SHARED_CONFIG,
   },
   [EnvName.LOCAL]: {
-    firebase: {
-      apiKey: 'AIzaSyDfjBWzpmzb-mhGN8VSURxzLg6nkzmKUD8',
-      authDomain: 'fittingroom-dev-5d248.firebaseapp.com',
-      projectId: 'fittingroom-dev-5d248',
-      storageBucket: 'fittingroom-dev-5d248.appspot.com',
-      messagingSenderId: '2298664147',
-      appId: '1:2298664147:web:340bda75cd5d25f3997026',
-      measurementId: 'G-B7GDQ1Y9LL',
-    },
     api: {
       baseUrl: 'http://localhost:8080',
       vtoTimeoutMs: 120000,
