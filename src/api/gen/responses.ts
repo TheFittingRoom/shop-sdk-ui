@@ -45,25 +45,6 @@ export interface AuthSession {
 }
 
 //////////
-// source: app_config.go
-
-/**
- * AppConfig is what an app reads before signing in (GET /v1/app-config).
- */
-export interface AppConfig {
-  /**
-   * MinimumAppVersion is the oldest mobile app version this backend
-   * supports, per platform. An app older than this asks the user to update.
-   * Empty means no minimum.
-   */
-  minimum_app_version: AppVersions;
-}
-export interface AppVersions {
-  ios: string;
-  android: string;
-}
-
-//////////
 // source: avatar.go
 
 export interface Avatar {

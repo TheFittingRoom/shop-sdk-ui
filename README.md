@@ -208,7 +208,7 @@ change the table and the test together.
 | `environment` | API host | Asset base | Release channel |
 |---|---|---|---|
 | `development` | `tfr.dev.thefittingroom.xyz` | `objects.infra.thefittingroom.xyz/tfr-assets-dev` | The highest published 5.x, via the theme's `PROD_URL` (`unpkg.com/@thefittingroom/shop-ui@5`); live on publish, `latest` is not involved |
-| `local` | `localhost:8080` | `localhost:9000/tfr-assets-dev` | Local `dist/index.js` from `npm run watch-serve`, selected with `?tfr-source=local` |
+| `local` | `localhost:8080` | `localhost:9000/public/static/sdk/v5` (images), `localhost:9000/public/generated` (frames): the new store's layout (WEB-123) | Local `dist/index.js` from `npm run watch-serve`, selected with `?tfr-source=local` |
 | `production` | none yet | | `init` fails with "not available yet"; use `development` |
 
 **SDK 6 needs the backend's own accounts** (tfr-backend `develop`, WEB-109),

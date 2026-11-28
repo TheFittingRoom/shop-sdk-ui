@@ -76,11 +76,11 @@ const CONFIGS: Record<Exclude<EnvName, EnvName.PRODUCTION>, Config> = {
       vtoTimeoutMs: 120000,
       vtoPrefetchDelayMs: 3000,
     },
-    // Browser-facing reads of the tfr-assets-dev bucket, addressed path-style
-    // on the self-hosted store, so the bucket name is part of the base.
-    // `assets.dev.thefittingroom.xyz` serves the same public bucket again;
-    // this profile keeps the store host. Anonymous GET is allowed; listing is
-    // not.
+    // Browser-facing reads of the old store's tfr-assets-dev bucket, addressed
+    // path-style, so the bucket name is part of the base. Anonymous GET is
+    // allowed; listing is not. At the move to the new infrastructure
+    // (WEB-123) these become the public proxy's public/static/sdk/v5 and
+    // public/generated, the layout the local profile already uses.
     asset: {
       baseUrl: 'https://objects.infra.thefittingroom.xyz/tfr-assets-dev/shop-sdk/assets/v5',
     },
@@ -99,10 +99,10 @@ const CONFIGS: Record<Exclude<EnvName, EnvName.PRODUCTION>, Config> = {
       vtoPrefetchDelayMs: 3000,
     },
     asset: {
-      baseUrl: 'http://localhost:9000/tfr-assets-dev/shop-sdk/assets/v5',
+      baseUrl: 'http://localhost:9000/public/static/sdk/v5',
     },
     frames: {
-      baseUrl: 'http://localhost:9000/tfr-assets-dev',
+      baseUrl: 'http://localhost:9000/public/generated',
     },
     features: {
       vtoPrefetch: true,

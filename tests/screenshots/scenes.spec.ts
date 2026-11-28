@@ -27,7 +27,7 @@ import { TEST_DEMO_USER_PROFILE, TEST_USER_PROFILE } from '../e2e/fixtures/seed'
 // Filter scenes with Playwright's -g: `npm run screenshots -- -g "phone"`.
 
 // Paths are relative to the repo root, where npm runs Playwright.
-const LOCAL_DATA = resolve('../../local-data/s3-extracted/tfr-assets-dev')
+const LOCAL_DATA = resolve('../../local-data/s3-extracted/public/generated')
 const OUT = resolve(process.env.SHOTS_DIR ?? 'screenshots')
 const VTO_FRAMES =
   process.env.SHOTS_VTO_FRAMES ??

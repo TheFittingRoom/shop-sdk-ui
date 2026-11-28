@@ -1027,7 +1027,8 @@ picture today).
 The landing screen shows `intro-video-poster.jpg` with a play button the SDK
 draws (`landing.tsx`); tapping it swaps in `intro-video.mp4` in the same
 square box, so nothing moves. Both come from the assets bucket
-(`config.asset.baseUrl`, `shop-sdk/assets/v5/`), not the bundle — the video is
+(`config.asset.baseUrl`: `public/static/sdk/v5/` in the new store's layout,
+`tfr-assets-dev/shop-sdk/assets/v5/` on the old store), not the bundle — the video is
 1.6 MB. It plays `muted` (it has no sound track; muted is what lets autoplay
 start everywhere) and `playsInline` (iPhones would otherwise go fullscreen).
 **The video takes the height the screen leaves (WEB-45).** The landing

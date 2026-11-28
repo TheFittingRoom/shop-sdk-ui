@@ -102,7 +102,9 @@ async function capture(name, contextOptions) {
       }),
     )
     for (const [asset, body] of Object.entries(assets)) {
-      await context.route(new RegExp(`/shop-sdk/assets/v5/${asset.replace(/[.]/g, '\\.')}$`), (route) =>
+      // The old store's path (shop-sdk/assets/v5) and the new layout's
+      // (static/sdk/v5) both end in /v5/<name>.
+      await context.route(new RegExp(`/v5/${asset.replace(/[.]/g, '\\.')}$`), (route) =>
         route.fulfill({
           status: 200,
           contentType: CONTENT_TYPES[path.extname(asset)] ?? 'application/octet-stream',

@@ -2,15 +2,21 @@ import { expect, test, type ConsoleMessage } from '@playwright/test'
 import { EnvName, getConfig } from '../../src/lib/config'
 import { TEST_BRAND_ID, TEST_CURRENT_PRODUCT } from './fixtures/seed'
 
-// Each backend writes frames to one environment's assets bucket, and its frame
-// paths are only found under that bucket, so the (API host, asset bucket) pair
-// is a contract, not a preference. Every host in service today reads from the
-// dev bucket; add a row when a backend changes (the new infrastructure's
-// environments, WEB-109/WEB-123).
-const SUPPORTED: Record<string, { assetBucket: string }> = {
-  'tfr.dev.thefittingroom.xyz': { assetBucket: 'tfr-assets-dev' },
-  'tfr-synteq.thefittingroom.xyz': { assetBucket: 'tfr-assets-dev' },
-  'localhost:8080': { assetBucket: 'tfr-assets-dev' },
+// Each backend writes frames to one environment's store, and its frame paths
+// are only found there, so the (API host, asset paths) pairing is a contract,
+// not a preference. The deployed hosts still read the old store's dev bucket;
+// the local stack uses the new store's layout (public/static for the SDK's
+// images, public/generated for frames; WEB-123). Add a row when a backend
+// changes (the new infrastructure's environments, WEB-109/WEB-123).
+interface AssetPaths {
+  asset: string
+  frames: string
+}
+const OLD_STORE_DEV: AssetPaths = { asset: '/tfr-assets-dev/shop-sdk/assets/v5', frames: '/tfr-assets-dev' }
+const SUPPORTED: Record<string, AssetPaths> = {
+  'tfr.dev.thefittingroom.xyz': OLD_STORE_DEV,
+  'tfr-synteq.thefittingroom.xyz': OLD_STORE_DEV,
+  'localhost:8080': { asset: '/public/static/sdk/v5', frames: '/public/generated' },
 }
 
 // Profiles that refuse to initialise because no backend serves them yet.
@@ -25,14 +31,14 @@ for (const env of Object.values(EnvName)) {
     continue
   }
 
-  test(`${env} pairs its API host with the assets bucket it writes to`, () => {
+  test(`${env} pairs its API host with the store paths it writes to`, () => {
     const config = getConfig(env)
     const host = new URL(config.api.baseUrl).host
     expect(Object.keys(SUPPORTED), `${host} is not a supported backend`).toContain(host)
 
-    const { assetBucket } = SUPPORTED[host]
-    expect(new URL(config.asset.baseUrl).pathname).toMatch(new RegExp(`/${assetBucket}/shop-sdk/assets/v5$`))
-    expect(new URL(config.frames.baseUrl).pathname).toMatch(new RegExp(`/${assetBucket}$`))
+    const { asset, frames } = SUPPORTED[host]
+    expect(new URL(config.asset.baseUrl).pathname).toBe(asset)
+    expect(new URL(config.frames.baseUrl).pathname).toBe(frames)
   })
 }
 
