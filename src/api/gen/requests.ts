@@ -79,6 +79,14 @@ export interface ChangeEmail {
   new_email: string;
   current_password: string;
 }
+/**
+ * DeleteMe deletes the signed-in user's account. It needs the current
+ * password even with a session: deletion can't be undone, and sessions don't
+ * expire.
+ */
+export interface DeleteMe {
+  current_password: string;
+}
 
 //////////
 // source: app_link.go
