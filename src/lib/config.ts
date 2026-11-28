@@ -40,8 +40,7 @@ export interface Config {
 
 export enum EnvName {
   DEVELOPMENT = 'development',
-  // No production backend exists yet. Kept in the enum so init() reaches
-  // getConfig's error for it instead of reporting an invalid name.
+  STAGING = 'staging',
   PRODUCTION = 'production',
   // The local-deployment Docker stack running on the developer's host.
   LOCAL = 'local',
@@ -64,34 +63,36 @@ const SHARED_CONFIG = {
   },
 } as const
 
-// The environments of the new infrastructure (dev, staging, production;
-// WEB-109) have no hostnames yet: add them here when they do, with the API,
-// the assets and the frames bases of each (WEB-123). Until then `development`
-// is the current shared dev backend, which goes away with the old
-// infrastructure.
-const CONFIGS: Record<Exclude<EnvName, EnvName.PRODUCTION>, Config> = {
-  [EnvName.DEVELOPMENT]: {
-    api: {
-      baseUrl: 'https://tfr.dev.thefittingroom.xyz',
-      vtoTimeoutMs: 120000,
-      vtoPrefetchDelayMs: 3000,
-    },
-    // Browser-facing reads of the old store's tfr-assets-dev bucket, addressed
-    // path-style, so the bucket name is part of the base. Anonymous GET is
-    // allowed; listing is not. At the move to the new infrastructure
-    // (WEB-123) these become the public proxy's public/static/sdk/v5 and
-    // public/generated, the layout the local profile already uses.
-    asset: {
-      baseUrl: 'https://objects.infra.thefittingroom.xyz/tfr-assets-dev/shop-sdk/assets/v5',
-    },
-    frames: {
-      baseUrl: 'https://objects.infra.thefittingroom.xyz/tfr-assets-dev',
-    },
-    features: {
-      vtoPrefetch: true,
-    },
-    ...SHARED_CONFIG,
+// The new infrastructure's environments (WEB-123). Each one's hosts are
+// <service>.<env>.thefittingroom.tech, and its files host serves the object
+// store from its root, so public paths keep their public/ prefix, as on the
+// local stack: the SDK's images under public/static/sdk/v5, frames under
+// public/generated. An environment's frames are only in its own store, so its
+// API and files hosts must name the same environment.
+type DeployedEnvLetter = 'd' | 's' | 'p'
+
+const deployedConfig = (env: DeployedEnvLetter): Config => ({
+  api: {
+    baseUrl: `https://api.${env}.thefittingroom.tech`,
+    vtoTimeoutMs: 120000,
+    vtoPrefetchDelayMs: 3000,
   },
+  asset: {
+    baseUrl: `https://files.${env}.thefittingroom.tech/public/static/sdk/v5`,
+  },
+  frames: {
+    baseUrl: `https://files.${env}.thefittingroom.tech/public/generated`,
+  },
+  features: {
+    vtoPrefetch: true,
+  },
+  ...SHARED_CONFIG,
+})
+
+const CONFIGS: Record<EnvName, Config> = {
+  [EnvName.DEVELOPMENT]: deployedConfig('d'),
+  [EnvName.STAGING]: deployedConfig('s'),
+  [EnvName.PRODUCTION]: deployedConfig('p'),
   [EnvName.LOCAL]: {
     api: {
       baseUrl: 'http://localhost:8080',
@@ -111,9 +112,4 @@ const CONFIGS: Record<Exclude<EnvName, EnvName.PRODUCTION>, Config> = {
   },
 }
 
-export const getConfig = (envName: EnvName): Config => {
-  if (envName === EnvName.PRODUCTION) {
-    throw new Error('Environment "production" is not available yet; use "development"')
-  }
-  return CONFIGS[envName]
-}
+export const getConfig = (envName: EnvName): Config => CONFIGS[envName]
