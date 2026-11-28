@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { devices, expect, test } from '@playwright/test'
-import type { FirestoreUser } from '../../src/api/gen/responses'
-import { bootSdk } from './helpers/boot'
+import { bootSdk, setProfile } from './helpers/boot'
 import { bootFittingRoom, phoneViewport, portraitFrames, quickViewBoot } from './helpers/try-on'
 import { TEST_DEMO_USER_PROFILE, TEST_UID, TEST_USER_PROFILE } from './fixtures/seed'
 
@@ -11,21 +10,6 @@ import { TEST_DEMO_USER_PROFILE, TEST_UID, TEST_USER_PROFILE } from './fixtures/
 // arrives.
 
 const MINI_ME = { name: 'Create your Mini Me' }
-
-// The Firebase mocks fixtures/host.html exposes.
-function writeUserDoc(page: Page, uid: string, data: FirestoreUser) {
-  return page.evaluate(
-    async ({ uid, data }) => {
-      const mocks = (
-        window as unknown as {
-          __TFR_TEST_MOCKS__: { firestore: { setDocData(c: string, id: string, d: unknown): Promise<void> } }
-        }
-      ).__TFR_TEST_MOCKS__
-      await mocks.firestore.setDocData('users', uid, data)
-    },
-    { uid, data },
-  )
-}
 
 const watermark = (page: Page) => page.getByTestId('demo-watermark')
 
@@ -175,19 +159,7 @@ test('on a short screen the sign-in line scrolls into view above the footer', as
 })
 
 test('sign-up creates the account, then tries on with the demo avatar', async ({ page }) => {
-  const putUserBodies: unknown[] = []
-  const boot = quickViewBoot()
-  await bootSdk(page, {
-    loggedIn: false,
-    ...boot,
-    apiOverrides: {
-      ...boot.apiOverrides,
-      putUser: (route) => {
-        putUserBodies.push(route.request().postDataJSON())
-        return route.fulfill({ status: 201, json: {} })
-      },
-    },
-  })
+  const accounts = await bootSdk(page, { loggedIn: false, ...quickViewBoot() })
   await page.getByRole('button', { name: /quick view/i }).click()
   await page.getByRole('button', { name: 'Try it now, scan later' }).click()
 
@@ -202,7 +174,7 @@ test('sign-up creates the account, then tries on with the demo avatar', async ({
   await expect(dialog.getByText('Please choose male or female.')).toBeVisible()
   await expect(dialog.getByText('You must be 18 or older.')).toBeVisible()
   await expect(dialog.getByText('Please accept the Terms of Service and Privacy Policy.')).toBeVisible()
-  expect(putUserBodies).toEqual([])
+  expect(accounts.signUps).toEqual([])
 
   await expect(dialog.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute(
     'href',
@@ -222,12 +194,21 @@ test('sign-up creates the account, then tries on with the demo avatar', async ({
   await dialog.getByRole('button', { name: 'Create account' }).click()
 
   await expect
-    .poll(() => putUserBodies)
-    .toEqual([{ full_name: 'Sam Shopper', is_gte_18: true, is_tos_accepted: true, gender: 'male' }])
+    .poll(() => accounts.signUps)
+    .toEqual([
+      {
+        email: 'new@example.com',
+        password: 'secret1',
+        full_name: 'Sam Shopper',
+        is_gte_18: true,
+        is_tos_accepted: true,
+        job: '',
+        gender: 'male',
+      },
+    ])
 
-  // The backend syncs the new profile to Firestore; quick view (where the
-  // shopper started) carries on with the male demo avatar.
-  await writeUserDoc(page, 'signup-new@example.com', { ...TEST_DEMO_USER_PROFILE, gender: 'male' })
+  // Signed in to the new account, whose profile came back with it: quick view
+  // (where the shopper started) carries on with the male demo avatar.
   await expect(page.locator('img[src*="image_"]')).toBeVisible()
   await expect(watermark(page)).toBeVisible()
   await expect(page.getByRole('dialog').getByRole('button', MINI_ME)).toBeVisible()
@@ -245,16 +226,7 @@ async function fillSignUp(page: Page, email: string) {
 }
 
 test('sign-up rejects a malformed email and a short password', async ({ page }) => {
-  let putUsers = 0
-  await bootSdk(page, {
-    loggedIn: false,
-    apiOverrides: {
-      putUser: (route) => {
-        putUsers += 1
-        return route.fulfill({ status: 201, json: {} })
-      },
-    },
-  })
+  const accounts = await bootSdk(page, { loggedIn: false })
   await page.getByRole('button', { name: /quick view/i }).click()
   await page.getByRole('button', { name: 'Try it now, scan later' }).click()
   const dialog = page.getByRole('dialog')
@@ -272,24 +244,12 @@ test('sign-up rejects a malformed email and a short password', async ({ page }) 
   await dialog.getByRole('button', { name: 'Create account' }).click()
   await expect(dialog.getByText('Please enter a valid email address.')).toHaveCount(0)
   await expect(dialog.getByText('Password must be at least 6 characters.')).toBeVisible()
-  expect(putUsers).toBe(0)
+  expect(accounts.signUps).toEqual([])
 })
 
-test('when the account record fails, submitting again retries only the record', async ({ page }) => {
-  const statuses = [500, 201]
-  const putUserBodies: unknown[] = []
-  await bootSdk(page, {
-    loggedIn: false,
-    ...quickViewBoot(),
-    apiOverrides: {
-      ...quickViewBoot().apiOverrides,
-      putUser: (route) => {
-        putUserBodies.push(route.request().postDataJSON())
-        const status = statuses.shift() ?? 201
-        return route.fulfill({ status, json: status === 500 ? { error: 'boom' } : {} })
-      },
-    },
-  })
+test('a sign-up that fails can be submitted again', async ({ page }) => {
+  const accounts = await bootSdk(page, { loggedIn: false, ...quickViewBoot() })
+  accounts.signUpFailures = [500]
   await page.getByRole('button', { name: /quick view/i }).click()
   await page.getByRole('button', { name: 'Try it now, scan later' }).click()
   const dialog = page.getByRole('dialog')
@@ -297,19 +257,17 @@ test('when the account record fails, submitting again retries only the record', 
   await dialog.getByRole('button', { name: 'Create account' }).click()
   await expect(dialog.getByText("Couldn't create your account. Please try again.")).toBeVisible()
 
-  // The Firebase account exists now; signing up to it again would fail with
-  // "email already in use", so the retry goes straight to the record.
+  // Nothing was created, so the same form goes through on the second try.
   await dialog.getByRole('button', { name: 'Create account' }).click()
-  await expect.poll(() => putUserBodies.length).toBe(2)
-  await expect(dialog.getByText('An account with this email already exists.')).toHaveCount(0)
-  await writeUserDoc(page, 'signup-retry@example.com', TEST_DEMO_USER_PROFILE)
+  await expect.poll(() => accounts.signUpAttempts).toBe(2)
+  await expect.poll(() => accounts.signUps.length).toBe(1)
   await expect(watermark(page)).toBeVisible()
 })
 
 test('signing up with an email that already has an account offers sign in', async ({ page }) => {
   await bootSdk(page, {
     loggedIn: false,
-    accounts: [{ uid: 'taken-uid', email: 'taken@example.com', idToken: 'taken-token' }],
+    accounts: [{ uid: 'taken-uid', email: 'taken@example.com', token: 'taken-token' }],
   })
   await page.getByRole('button', { name: /quick view/i }).click()
   await page.getByRole('button', { name: 'Try it now, scan later' }).click()
@@ -437,20 +395,11 @@ test.describe('desktop', () => {
   })
 
   test('a shopper with no gender chooses a demo avatar first', async ({ page }) => {
-    const genderBodies: unknown[] = []
     const vtoPosts = { count: 0 }
     const sizeRecs = { count: 0 }
-    const boot = quickViewBoot(vtoPosts, sizeRecs)
-    await bootSdk(page, {
+    const accounts = await bootSdk(page, {
       profile: { ...TEST_DEMO_USER_PROFILE, gender: '' },
-      ...boot,
-      apiOverrides: {
-        ...boot.apiOverrides,
-        putUserGender: (route) => {
-          genderBodies.push(route.request().postDataJSON())
-          return route.fulfill({ status: 200, json: {} })
-        },
-      },
+      ...quickViewBoot(vtoPosts, sizeRecs),
     })
     await page.getByRole('button', { name: /quick view/i }).click()
 
@@ -463,7 +412,7 @@ test.describe('desktop', () => {
     expect(vtoPosts.count).toBe(0)
     await dialog.getByRole('button', { name: 'Male', exact: true }).click()
 
-    await expect.poll(() => genderBodies).toEqual([{ gender: 'male' }])
+    await expect.poll(() => accounts.patches).toEqual([{ gender: 'male' }])
     await expect(page.locator('img[src*="image_"]')).toBeVisible()
     await expect(watermark(page)).toBeVisible()
     await expect.poll(() => sizeRecs.count).toBeGreaterThan(0)
@@ -475,7 +424,7 @@ test.describe('desktop', () => {
       ...quickViewBoot(),
       apiOverrides: {
         ...quickViewBoot().apiOverrides,
-        putUserGender: (route) => route.fulfill({ status: 500, json: { error: 'boom' } }),
+        patchMe: (route) => route.fulfill({ status: 500, json: { error: 'boom' } }),
       },
     })
     await page.getByRole('button', { name: /quick view/i }).click()
@@ -504,7 +453,7 @@ test.describe('desktop', () => {
   test("when the shopper's own avatar arrives, the demo one is dropped", async ({ page }) => {
     const vtoPosts = { count: 0 }
     const sizeRecs = { count: 0 }
-    await bootSdk(page, { profile: TEST_DEMO_USER_PROFILE, ...quickViewBoot(vtoPosts, sizeRecs) })
+    const accounts = await bootSdk(page, { profile: TEST_DEMO_USER_PROFILE, ...quickViewBoot(vtoPosts, sizeRecs) })
     await page.getByRole('button', { name: /quick view/i }).click()
     await expect(watermark(page)).toBeVisible()
     await expect(page.getByRole('dialog').getByRole('button', MINI_ME)).toBeVisible()
@@ -513,8 +462,8 @@ test.describe('desktop', () => {
     const sizeRecsOnDemo = sizeRecs.count
     expect(sizeRecsOnDemo).toBeGreaterThan(0)
 
-    // Their scan finished: the avatar sync writes their own frames.
-    await writeUserDoc(page, TEST_UID, TEST_USER_PROFILE)
+    // Their scan finished: GET /v1/me now has their own frames.
+    await setProfile(page, accounts, TEST_UID, TEST_USER_PROFILE)
 
     // The size recommendation (computed on the demo avatar's measurements)
     // and the try-on are both requested again, for their own avatar, and the

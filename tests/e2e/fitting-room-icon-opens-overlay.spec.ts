@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { bootSdk } from './helpers/boot'
-import { TEST_ID_TOKEN } from './fixtures/seed'
+import { TEST_SESSION_TOKEN } from './fixtures/seed'
 
 // Locks in three things at once: the widget click path, REST mocking against
 // the real API base URL, and the auth-bearer wiring from MockAuthManager
@@ -25,5 +25,5 @@ test('clicking the fitting-room icon opens the overlay and fires /v1/style-categ
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Shop now' })).toBeVisible()
 
   const req = await stylesReq
-  expect(req.headers()['authorization']).toBe(`Bearer ${TEST_ID_TOKEN}`)
+  expect(req.headers()['authorization']).toBe(`Bearer ${TEST_SESSION_TOKEN}`)
 })

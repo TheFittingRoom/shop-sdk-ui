@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { Config } from '@/lib/config'
-import type { AuthUser, UserProfile } from '@/lib/firebase'
-import type { TestHooks } from '@/lib/firebase-mock'
+import type { AuthUser, UserProfile } from '@/lib/auth'
+import type { TestHooks } from '@/lib/test-hooks'
 import type { FittingRoomItem } from '@/lib/fitting-room-storage'
 import { readFittingRoom, writeFittingRoom } from '@/lib/fitting-room-storage'
 import type { LoadedProductData, LoadedProductError } from '@/lib/product'
@@ -58,9 +58,8 @@ export interface StaticData {
   productLookup: ProductLookup | null
   getOverlayTopOffset: GetOverlayTopOffset | null
   addToCart: AddToCart | null
-  // Test-only data hatch. Production callers MUST NOT set this. When present,
-  // src/lib/firebase.ts:_init swaps the real Firebase Auth + Firestore for
-  // in-memory mocks seeded from this object. See src/lib/firebase-mock.ts.
+  // Test-only data hatch. Production callers MUST NOT set this. See
+  // src/lib/test-hooks.ts.
   testHooks?: TestHooks
 }
 

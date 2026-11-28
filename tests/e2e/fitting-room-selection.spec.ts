@@ -135,7 +135,7 @@ async function boot(page: Page, rec: () => unknown) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await bootSdk(page, {
     currentProduct: TWO_COLOUR_PRODUCT,
-    firestoreDocs: { styles: { 'test-style': TEST_SEEDED_STYLE } },
+    styles: [TEST_SEEDED_STYLE],
     apiOverrides: {
       sizeRecommendation: (route) => route.fulfill({ json: rec() }),
       styleCategories: (route) => route.fulfill({ json: [TSHIRT_CATEGORY] }),
@@ -364,7 +364,7 @@ test('a Set: a chosen size whose pieces are no longer mapped falls back to the r
   await page.setViewportSize({ width: 1440, height: 900 })
   await bootSdk(page, {
     productCatalog: [product],
-    firestoreDocs: { styles: { 'container-style': TEST_CONTAINER_SEEDED_STYLE } },
+    styles: [TEST_CONTAINER_SEEDED_STYLE],
     apiOverrides: {
       sizeRecommendation: (route) => route.fulfill({ json: rec }),
       styleCategories: (route) => route.fulfill({ json: categories }),

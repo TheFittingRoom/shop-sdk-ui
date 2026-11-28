@@ -1,10 +1,10 @@
 import type { Page, Route } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import type { BootSdkOptions } from './helpers/boot'
-import { bootSdk } from './helpers/boot'
+import { bootSdk, setProfile, signInWithoutClosing } from './helpers/boot'
 import {
   TEST_BRAND_ID,
-  TEST_ID_TOKEN,
+  TEST_SESSION_TOKEN,
   TEST_PRODUCT_EXTERNAL_ID,
   TEST_PRODUCT_HANDLE,
   TEST_SEEDED_STYLE,
@@ -89,7 +89,7 @@ const SIZE_RECOMMENDATION = {
 const SECOND_ACCOUNT = {
   uid: 'test-uid-2',
   email: 'second@example.com',
-  idToken: 'mock-id-token-def456',
+  token: 'mock-id-token-def456',
   profile: {
     ...TEST_USER_PROFILE,
     full_name: 'Second Shopper',
@@ -150,7 +150,7 @@ class FakeVtoBackend {
       .map((i) => i.colorway_size_asset_id)
       .sort((a, b) => a - b)
       .join('+')
-    const user = request.headers()['authorization'] === `Bearer ${TEST_ID_TOKEN}` ? 'a' : 'b'
+    const user = request.headers()['authorization'] === `Bearer ${TEST_SESSION_TOKEN}` ? 'a' : 'b'
     this.posts.push({ composition, user })
     const avatar = this.avatar
     // Frame paths carry the user, avatar and composition, so the test can
@@ -173,9 +173,9 @@ class FakeVtoBackend {
 }
 
 async function openQuickView(page: Page, backend: FakeVtoBackend, accounts?: BootSdkOptions['accounts']) {
-  await bootSdk(page, {
+  const accountsBackend = await bootSdk(page, {
     currentProduct: PRODUCT,
-    firestoreDocs: { styles: { 'style-1': TEST_SEEDED_STYLE } },
+    styles: [TEST_SEEDED_STYLE],
     apiOverrides: {
       sizeRecommendation: (route) => route.fulfill({ json: SIZE_RECOMMENDATION }),
       vtoComposition: backend.route,
@@ -183,6 +183,7 @@ async function openQuickView(page: Page, backend: FakeVtoBackend, accounts?: Boo
     accounts,
   })
   await page.getByRole('button', { name: /quick view/i }).click()
+  return accountsBackend
 }
 
 // Fitting-room wiring for PRODUCT ('tshirt'), stored as a fitting-room item
@@ -214,7 +215,7 @@ async function openFittingRoom(page: Page, backend: FakeVtoBackend) {
   )
   await bootSdk(page, {
     currentProduct: PRODUCT,
-    firestoreDocs: { styles: { 'style-1': TEST_SEEDED_STYLE } },
+    styles: [TEST_SEEDED_STYLE],
     apiOverrides: {
       sizeRecommendation: (route) => route.fulfill({ json: SIZE_RECOMMENDATION }),
       styleCategories: (route) => route.fulfill({ json: [TSHIRT_CATEGORY] }),
@@ -232,32 +233,6 @@ async function shownSrc(page: Page): Promise<string | null> {
 
 async function shownComposition(page: Page): Promise<string | null> {
   return (await shownSrc(page))?.match(/\/vto-([^/]+)\//)?.[1] ?? null
-}
-
-// The Firebase mocks fixtures/host.html exposes, for changes made while an
-// overlay stays open.
-interface TestMocks {
-  auth: { login(email: string, password: string): Promise<unknown> }
-  firestore: {
-    setDocData(collection: string, docId: string, data: unknown): Promise<void>
-    mergeDocData(collection: string, docId: string, data: unknown): Promise<void>
-  }
-}
-
-function signInWithoutClosing(page: Page, email: string) {
-  return page.evaluate(async (email) => {
-    await (window as unknown as { __TFR_TEST_MOCKS__: TestMocks }).__TFR_TEST_MOCKS__.auth.login(email, 'password')
-  }, email)
-}
-
-function writeUserDoc(page: Page, uid: string, data: unknown, merge: boolean) {
-  return page.evaluate(
-    async ({ uid, data, merge }) => {
-      const { firestore } = (window as unknown as { __TFR_TEST_MOCKS__: TestMocks }).__TFR_TEST_MOCKS__
-      await (merge ? firestore.mergeDocData('users', uid, data) : firestore.setDocData('users', uid, data))
-    },
-    { uid, data, merge },
-  )
 }
 
 function sizeButton(page: Page, size: SizeLabel) {
@@ -498,50 +473,26 @@ test('a user switch while quick view stays open posts for the new user and ignor
 
 test('a new avatar while quick view stays open posts again and stops showing the old frames', async ({ page }) => {
   const backend = new FakeVtoBackend()
-  await openQuickView(page, backend)
+  const accounts = await openQuickView(page, backend)
   await expect.poll(() => shownSrc(page)).toContain('/avatar-1/')
 
   backend.avatar = 'avatar-2'
   backend.hold(M_BLUE)
-  // The avatar sync rewrites the user doc, then adds the new frames back.
-  const { avatar_frames: _oldFrames, ...withoutFrames } = TEST_USER_PROFILE
-  await writeUserDoc(page, TEST_UID, withoutFrames, false)
+  // A refreshed profile with the same avatar is not a new avatar.
+  await setProfile(page, accounts, TEST_UID, TEST_USER_PROFILE)
   await page.waitForTimeout(500)
-  expect(backend.count(M_BLUE), 'the doc without frames is not a new avatar').toBe(1)
+  expect(backend.count(M_BLUE), 'the same avatar again is not a new one').toBe(1)
   expect(await shownSrc(page)).toContain('/avatar-1/')
 
-  await writeUserDoc(
-    page,
-    TEST_UID,
-    { avatar_frames: [`user-${TEST_UID}/avatar-2/frames/image_0.jpg`, `user-${TEST_UID}/avatar-2/frames/image_1.jpg`] },
-    true,
-  )
+  await setProfile(page, accounts, TEST_UID, {
+    ...TEST_USER_PROFILE,
+    avatar_frames: [`user-${TEST_UID}/avatar-2/frames/image_0.jpg`, `user-${TEST_UID}/avatar-2/frames/image_1.jpg`],
+  })
   await expect.poll(() => backend.count(M_BLUE)).toBe(2)
   expect(await shownSrc(page), 'frames of the replaced avatar').toBeNull()
 
   await backend.release(M_BLUE)
   await expect.poll(() => shownSrc(page)).toContain('/avatar-2/')
-})
-
-test('a user switch while the new profile is still on its way posts once for the new user', async ({ page }) => {
-  const backend = new FakeVtoBackend()
-  // No profile for the second account until the test writes it, so the
-  // switch happens with the first shopper's profile still in the store.
-  await openQuickView(page, backend, [{ ...SECOND_ACCOUNT, profile: undefined }])
-  await expect.poll(() => shownSrc(page)).toContain('/user-a/')
-
-  backend.hold(M_BLUE)
-  await signInWithoutClosing(page, SECOND_ACCOUNT.email)
-  await expect.poll(() => backend.count(M_BLUE, 'b')).toBe(1)
-  expect(await shownSrc(page), "the first shopper's frames").toBeNull()
-
-  await writeUserDoc(page, SECOND_ACCOUNT.uid, SECOND_ACCOUNT.profile, false)
-  await page.waitForTimeout(1000)
-  expect(backend.count(M_BLUE, 'b'), 'the arriving profile is not another owner').toBe(1)
-
-  await backend.release(M_BLUE)
-  await expect.poll(() => shownSrc(page)).toContain('/user-b/')
-  expect(backend.count(M_BLUE, 'b')).toBe(1)
 })
 
 test("a user switch clears the previous shopper's error", async ({ page }) => {

@@ -1,13 +1,4 @@
 export interface Config {
-  firebase: {
-    apiKey: string
-    authDomain: string
-    projectId: string
-    storageBucket: string
-    messagingSenderId: string
-    appId: string
-    measurementId: string
-  }
   api: {
     baseUrl: string
     // Client-side abort timeout (ms) for the synchronous VTO request, which
@@ -49,8 +40,7 @@ export interface Config {
 
 export enum EnvName {
   DEVELOPMENT = 'development',
-  // No production backend exists yet. Kept in the enum so init() reaches
-  // getConfig's error for it instead of reporting an invalid name.
+  STAGING = 'staging',
   PRODUCTION = 'production',
   // The local-deployment Docker stack running on the developer's host.
   LOCAL = 'local',
@@ -73,61 +63,47 @@ const SHARED_CONFIG = {
   },
 } as const
 
-// Each API host verifies Firebase ID tokens against exactly one project, so
-// firebase.projectId must be that project or every authenticated call fails.
-// tests/e2e/environment-contract.spec.ts pins the pairing per host.
-const CONFIGS: Record<Exclude<EnvName, EnvName.PRODUCTION>, Config> = {
-  [EnvName.DEVELOPMENT]: {
-    firebase: {
-      apiKey: 'AIzaSyDfjBWzpmzb-mhGN8VSURxzLg6nkzmKUD8',
-      authDomain: 'fittingroom-dev-5d248.firebaseapp.com',
-      projectId: 'fittingroom-dev-5d248',
-      storageBucket: 'fittingroom-dev-5d248.appspot.com',
-      messagingSenderId: '2298664147',
-      appId: '1:2298664147:web:340bda75cd5d25f3997026',
-      measurementId: 'G-B7GDQ1Y9LL',
-    },
-    api: {
-      baseUrl: 'https://tfr.dev.thefittingroom.xyz',
-      vtoTimeoutMs: 120000,
-      vtoPrefetchDelayMs: 3000,
-    },
-    // Browser-facing reads of the tfr-assets-dev bucket, addressed path-style
-    // on the self-hosted store, so the bucket name is part of the base.
-    // `assets.dev.thefittingroom.xyz` serves the same public bucket again;
-    // this profile keeps the store host. Anonymous GET is allowed; listing is
-    // not.
-    asset: {
-      baseUrl: 'https://objects.infra.thefittingroom.xyz/tfr-assets-dev/shop-sdk/assets/v5',
-    },
-    frames: {
-      baseUrl: 'https://objects.infra.thefittingroom.xyz/tfr-assets-dev',
-    },
-    features: {
-      vtoPrefetch: true,
-    },
-    ...SHARED_CONFIG,
+// The new infrastructure's environments (WEB-123). Each one's hosts are
+// <service>.<env>.thefittingroom.tech, and its files host serves the object
+// store from its root, so public paths keep their public/ prefix, as on the
+// local stack: the SDK's images under public/static/sdk/v5, frames under
+// public/generated. An environment's frames are only in its own store, so its
+// API and files hosts must name the same environment.
+type DeployedEnvLetter = 'd' | 's' | 'p'
+
+const deployedConfig = (env: DeployedEnvLetter): Config => ({
+  api: {
+    baseUrl: `https://api.${env}.thefittingroom.tech`,
+    vtoTimeoutMs: 120000,
+    vtoPrefetchDelayMs: 3000,
   },
+  asset: {
+    baseUrl: `https://files.${env}.thefittingroom.tech/public/static/sdk/v5`,
+  },
+  frames: {
+    baseUrl: `https://files.${env}.thefittingroom.tech/public/generated`,
+  },
+  features: {
+    vtoPrefetch: true,
+  },
+  ...SHARED_CONFIG,
+})
+
+const CONFIGS: Record<EnvName, Config> = {
+  [EnvName.DEVELOPMENT]: deployedConfig('d'),
+  [EnvName.STAGING]: deployedConfig('s'),
+  [EnvName.PRODUCTION]: deployedConfig('p'),
   [EnvName.LOCAL]: {
-    firebase: {
-      apiKey: 'AIzaSyDfjBWzpmzb-mhGN8VSURxzLg6nkzmKUD8',
-      authDomain: 'fittingroom-dev-5d248.firebaseapp.com',
-      projectId: 'fittingroom-dev-5d248',
-      storageBucket: 'fittingroom-dev-5d248.appspot.com',
-      messagingSenderId: '2298664147',
-      appId: '1:2298664147:web:340bda75cd5d25f3997026',
-      measurementId: 'G-B7GDQ1Y9LL',
-    },
     api: {
       baseUrl: 'http://localhost:8080',
       vtoTimeoutMs: 120000,
       vtoPrefetchDelayMs: 3000,
     },
     asset: {
-      baseUrl: 'http://localhost:9000/tfr-assets-dev/shop-sdk/assets/v5',
+      baseUrl: 'http://localhost:9000/public/static/sdk/v5',
     },
     frames: {
-      baseUrl: 'http://localhost:9000/tfr-assets-dev',
+      baseUrl: 'http://localhost:9000/public/generated',
     },
     features: {
       vtoPrefetch: true,
@@ -136,9 +112,4 @@ const CONFIGS: Record<Exclude<EnvName, EnvName.PRODUCTION>, Config> = {
   },
 }
 
-export const getConfig = (envName: EnvName): Config => {
-  if (envName === EnvName.PRODUCTION) {
-    throw new Error('Environment "production" is not available yet; use "development"')
-  }
-  return CONFIGS[envName]
-}
+export const getConfig = (envName: EnvName): Config => CONFIGS[envName]

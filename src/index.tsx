@@ -6,8 +6,8 @@ import { _init as initApi } from '@/lib/api'
 import { _init as initAsset } from '@/lib/asset'
 import { _init as initDemoAvatar } from '@/lib/demo-avatar'
 import { getConfig, EnvName } from '@/lib/config'
-import { _init as initFirebase, getAuthManager } from '@/lib/firebase'
-import type { TestHooks } from '@/lib/firebase-mock'
+import { _init as initAuth, getAuthManager } from '@/lib/auth'
+import type { TestHooks } from '@/lib/test-hooks'
 import { _init as initFittingRoom, syncCurrentProductSelection } from '@/lib/fitting-room-storage'
 import { i18n } from '@/lib/locale'
 import { _init as initLogger, getLogger } from '@/lib/logger'
@@ -50,9 +50,8 @@ export interface InitParams {
   productLookup?: ProductLookup
   getOverlayTopOffset?: GetOverlayTopOffset
   addToCart?: AddToCart
-  // Test-only data hatch. Production callers MUST NOT set this. When present,
-  // Firebase is replaced with in-memory mocks seeded from this object — see
-  // src/lib/firebase-mock.ts and the branch at the top of src/lib/firebase.ts.
+  // Test-only data hatch. Production callers MUST NOT set this. See
+  // src/lib/test-hooks.ts.
   testHooks?: TestHooks
 }
 
@@ -116,8 +115,8 @@ export async function init(initParams: InitParams): Promise<boolean> {
     // Set device view
     initView()
 
-    // Initialize Firebase, Firestore, Auth
-    await initFirebase()
+    // Restore the shopper's session, if they have one
+    await initAuth()
 
     // Publish user state to store
     const authManager = getAuthManager()
@@ -128,9 +127,9 @@ export async function init(initParams: InitParams): Promise<boolean> {
       useMainStore.getState().setUserProfile(userProfile)
     })
 
-    // Hydrate fitting room from localStorage. Runs after initFirebase
-    // so it can subscribe to auth-state changes (getAuthManager()
-    // requires Firebase to be initialized). The subscription's
+    // Hydrate fitting room from localStorage. Runs after initAuth so it
+    // can subscribe to auth-state changes (getAuthManager() requires auth
+    // to be initialized). The subscription's
     // immediate-fire callback handles the initial bucket routing.
     initFittingRoom()
 

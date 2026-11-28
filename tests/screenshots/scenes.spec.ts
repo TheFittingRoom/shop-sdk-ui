@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'fs'
 import { join, resolve } from 'path'
 import type { Page, Route } from '@playwright/test'
 import { devices, expect, test } from '@playwright/test'
-import type { FirestoreUser } from '../../src/api/gen/responses'
+import type { TestProfile } from '../e2e/mocks/api'
 import { bootSdk } from '../e2e/helpers/boot'
 import { bootFittingRoom, phoneViewport, PORTRAIT_FRAME, quickViewBoot } from '../e2e/helpers/try-on'
 import { TEST_DEMO_USER_PROFILE, TEST_USER_PROFILE } from '../e2e/fixtures/seed'
@@ -27,7 +27,7 @@ import { TEST_DEMO_USER_PROFILE, TEST_USER_PROFILE } from '../e2e/fixtures/seed'
 // Filter scenes with Playwright's -g: `npm run screenshots -- -g "phone"`.
 
 // Paths are relative to the repo root, where npm runs Playwright.
-const LOCAL_DATA = resolve('../../local-data/s3-extracted/tfr-assets-dev')
+const LOCAL_DATA = resolve('../../local-data/s3-extracted/public/generated')
 const OUT = resolve(process.env.SHOTS_DIR ?? 'screenshots')
 const VTO_FRAMES =
   process.env.SHOTS_VTO_FRAMES ??
@@ -71,7 +71,7 @@ function frames(route: Route) {
     : route.fulfill({ contentType: 'image/svg+xml', body: PORTRAIT_FRAME })
 }
 
-const PROFILES: Record<string, FirestoreUser> = { demo: TEST_DEMO_USER_PROFILE, own: TEST_USER_PROFILE }
+const PROFILES: Record<string, TestProfile> = { demo: TEST_DEMO_USER_PROFILE, own: TEST_USER_PROFILE }
 
 // Waits for every visible image to have loaded and the frame on show to have
 // stopped changing (quick view auto-rotates when frames arrive), then saves.
@@ -101,13 +101,13 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: join(OUT, `${name}.png`) })
 }
 
-async function openQuickView(page: Page, profile: FirestoreUser) {
+async function openQuickView(page: Page, profile: TestProfile) {
   const boot = quickViewBoot()
   await bootSdk(page, { profile, ...boot, apiOverrides: { ...boot.apiOverrides, frames } })
   await page.getByRole('button', { name: /quick view/i }).click()
 }
 
-async function openFittingRoomWithItem(page: Page, profile: FirestoreUser) {
+async function openFittingRoomWithItem(page: Page, profile: TestProfile) {
   await bootFittingRoom(page, profile, frames)
   await page.getByRole('button', { name: /Test Product/i }).click()
 }

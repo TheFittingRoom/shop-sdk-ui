@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test'
-import type { FirestoreUser } from '../../../src/api/gen/responses'
+import type { TestProfile } from '../mocks/api'
 import { bootSdk } from './boot'
 import {
   TEST_BRAND_ID,
@@ -35,7 +35,7 @@ export function quickViewBoot(vtoPosts: { count: number } = { count: 0 }, sizeRe
         return route.fulfill({ json: TEST_VTO_COMPOSITION_12 })
       },
     },
-    firestoreDocs: { styles: { 'style-1': TEST_SEEDED_STYLE } },
+    styles: [TEST_SEEDED_STYLE],
   }
 }
 
@@ -98,7 +98,7 @@ const GROUPS = [
 ]
 
 // Opens the fitting room holding a T-shirt and a pair of pants, nothing selected.
-export async function bootFittingRoom(page: Page, profile: FirestoreUser, frames?: (route: Route) => Promise<void>) {
+export async function bootFittingRoom(page: Page, profile: TestProfile, frames?: (route: Route) => Promise<void>) {
   await page.addInitScript(
     ({ brandId, uid, products }) => {
       const items = products.map((p, i) => ({
@@ -123,7 +123,7 @@ export async function bootFittingRoom(page: Page, profile: FirestoreUser, frames
   await bootSdk(page, {
     profile,
     productCatalog: [TEST_CURRENT_PRODUCT_B],
-    firestoreDocs: { styles: { 'test-style': TEST_SEEDED_STYLE, 'test-style-b': TEST_SEEDED_STYLE_B } },
+    styles: [TEST_SEEDED_STYLE, TEST_SEEDED_STYLE_B],
     apiOverrides: {
       sizeRecommendation: (route) =>
         route.fulfill({

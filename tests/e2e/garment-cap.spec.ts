@@ -82,6 +82,8 @@ function setWithPieces(pieces: number) {
       size_system_id: 1,
       vertical_size_system_id: 0,
       sizes: [{ id: 7003 + i, label: 'M', size_value_id: 5 }],
+      // As the backend answers: the name is on the piece's colorways.
+      colorways: [{ id: 5300 + i, name: 'default' }],
       colorway_size_assets: [
         {
           id: 8003 + i,
@@ -89,7 +91,6 @@ function setWithPieces(pieces: number) {
           size_id: 7003 + i,
           style_id: 503 + i,
           colorway_id: 5300 + i,
-          colorway_name: 'default',
           sku: '',
           folder_storage_path: '',
           asset_container_name: '',
@@ -137,13 +138,7 @@ async function bootFittingRoom(page: Page, pieces: number) {
   )
   await bootSdk(page, {
     productCatalog: [TEST_CURRENT_PRODUCT_B, TEST_CONTAINER_CURRENT_PRODUCT],
-    firestoreDocs: {
-      styles: {
-        'test-style': TEST_SEEDED_STYLE,
-        'test-style-b': TEST_SEEDED_STYLE_B,
-        'container-style-1': setWithPieces(pieces),
-      },
-    },
+    styles: [TEST_SEEDED_STYLE, TEST_SEEDED_STYLE_B, setWithPieces(pieces)],
     apiOverrides: {
       sizeRecommendation: (route) => {
         const url = route.request().url()
