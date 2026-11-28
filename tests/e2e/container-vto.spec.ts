@@ -35,7 +35,7 @@ test('quick-view container: POST /v1/vto-compositions carries child CSAs, not th
         await route.fulfill({ json: TEST_VTO_COMPOSITION_12 })
       },
     },
-    firestoreDocs: { styles: { 'container-style-1': TEST_CONTAINER_SEEDED_STYLE } },
+    styles: [TEST_CONTAINER_SEEDED_STYLE],
   })
   await page.getByRole('button', { name: /quick view/i }).click()
 

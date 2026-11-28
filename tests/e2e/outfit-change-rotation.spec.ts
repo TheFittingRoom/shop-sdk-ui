@@ -131,7 +131,7 @@ async function bootTwoProductFittingRoom(page: Page) {
 
   await bootSdk(page, {
     productCatalog: [TEST_CURRENT_PRODUCT_B],
-    firestoreDocs: { styles: { 'test-style': TEST_SEEDED_STYLE, 'test-style-b': TEST_SEEDED_STYLE_B } },
+    styles: [TEST_SEEDED_STYLE, TEST_SEEDED_STYLE_B],
     apiOverrides: {
       // Routed by style id: the two products are genuinely different styles
       // with different recommendations and CSAs.

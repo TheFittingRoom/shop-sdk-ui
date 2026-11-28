@@ -2,19 +2,19 @@ import { expect, test, type ConsoleMessage } from '@playwright/test'
 import { EnvName, getConfig } from '../../src/lib/config'
 import { TEST_BRAND_ID, TEST_CURRENT_PRODUCT } from './fixtures/seed'
 
-// Each backend host verifies Firebase ID tokens against exactly one project.
-// An SDK signed in to any other project gets 401 on every authenticated
-// request, so the (API host, Firebase project, asset bucket) tuple is a
-// contract, not a preference. Every host in service today is backed by the
-// dev project and reads from the dev bucket; add a row when a backend changes.
-const SUPPORTED: Record<string, { firebaseProject: string; assetBucket: string }> = {
-  'tfr.dev.thefittingroom.xyz': { firebaseProject: 'fittingroom-dev-5d248', assetBucket: 'tfr-assets-dev' },
-  'tfr-synteq.thefittingroom.xyz': { firebaseProject: 'fittingroom-dev-5d248', assetBucket: 'tfr-assets-dev' },
-  'localhost:8080': { firebaseProject: 'fittingroom-dev-5d248', assetBucket: 'tfr-assets-dev' },
+// Each backend writes frames to one environment's assets bucket, and its frame
+// paths are only found under that bucket, so the (API host, asset bucket) pair
+// is a contract, not a preference. Every host in service today reads from the
+// dev bucket; add a row when a backend changes (the new infrastructure's
+// environments, WEB-109/WEB-123).
+const SUPPORTED: Record<string, { assetBucket: string }> = {
+  'tfr.dev.thefittingroom.xyz': { assetBucket: 'tfr-assets-dev' },
+  'tfr-synteq.thefittingroom.xyz': { assetBucket: 'tfr-assets-dev' },
+  'localhost:8080': { assetBucket: 'tfr-assets-dev' },
 }
 
-// Profiles that refuse to initialise because no backend verifies tokens for
-// them yet. Removing one from here puts it under the SUPPORTED table.
+// Profiles that refuse to initialise because no backend serves them yet.
+// Removing one from here puts it under the SUPPORTED table.
 const UNAVAILABLE: EnvName[] = [EnvName.PRODUCTION]
 
 for (const env of Object.values(EnvName)) {
@@ -25,15 +25,12 @@ for (const env of Object.values(EnvName)) {
     continue
   }
 
-  test(`${env} pairs its API host with the Firebase project that backs it`, () => {
+  test(`${env} pairs its API host with the assets bucket it writes to`, () => {
     const config = getConfig(env)
     const host = new URL(config.api.baseUrl).host
     expect(Object.keys(SUPPORTED), `${host} is not a supported backend`).toContain(host)
 
-    const { firebaseProject, assetBucket } = SUPPORTED[host]
-    expect(config.firebase.projectId).toBe(firebaseProject)
-    expect(config.firebase.authDomain).toBe(`${firebaseProject}.firebaseapp.com`)
-    expect(config.firebase.storageBucket).toBe(`${firebaseProject}.appspot.com`)
+    const { assetBucket } = SUPPORTED[host]
     expect(new URL(config.asset.baseUrl).pathname).toMatch(new RegExp(`/${assetBucket}/shop-sdk/assets/v5$`))
     expect(new URL(config.frames.baseUrl).pathname).toMatch(new RegExp(`/${assetBucket}$`))
   })
@@ -68,7 +65,7 @@ test('init with environment "demo" (the retired demo server) is refused', async 
         brandId,
         currentProduct,
         environment: 'demo',
-        testHooks: { firestore: { docs: {} } },
+        testHooks: {},
       }
     },
     { brandId: TEST_BRAND_ID, currentProduct: TEST_CURRENT_PRODUCT },
@@ -91,7 +88,7 @@ test('init with environment "demo" (the retired demo server) is refused', async 
   expect((await Promise.all(logged)).join('\n')).toContain('Invalid environment "demo"')
 })
 
-test('init with environment "production" fails instead of signing in to the wrong project', async ({ page }) => {
+test('init with environment "production" fails instead of using another environment\'s backend', async ({ page }) => {
   const logged: Promise<string>[] = []
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
@@ -105,8 +102,7 @@ test('init with environment "production" fails instead of signing in to the wron
         brandId,
         currentProduct,
         environment: 'production',
-        // Keeps Firebase mocked should init ever get past config lookup.
-        testHooks: { firestore: { docs: {} } },
+        testHooks: {},
       }
     },
     { brandId: TEST_BRAND_ID, currentProduct: TEST_CURRENT_PRODUCT },
