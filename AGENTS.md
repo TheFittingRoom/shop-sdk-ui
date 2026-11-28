@@ -275,15 +275,17 @@ Two things the storefront run caught that the e2e host page never showed:
 
 ## Environment selection
 
-`InitParams.environment` is an `EnvName` (`development` | `local`;
-`production` is in the enum but `getConfig` throws for it because no production
-backend exists yet). `src/lib/config.ts` maps each to api/asset/frames URLs;
-`tests/e2e/environment-contract.spec.ts` pins which assets bucket each API
-host is paired with. The new infrastructure's environments (dev, staging,
-production) have no hostnames yet; `config.ts` marks where they go. `development` points at the shared dev backend
-(`tfr.dev.thefittingroom.xyz`);
-`local` points at the `local-deployment` Docker stack on the developer's host
-(`http://localhost:8080`, s3proxy at `:9000`). The Shopify theme defaults to
+`InitParams.environment` is an `EnvName`: `development`, `staging` and
+`production` are the new infrastructure's environments, on
+`<service>.<env>.thefittingroom.tech` (`d`, `s`, `p`; WEB-123), and `local`
+is the `local-deployment` Docker stack on the developer's host
+(`http://localhost:8080`, s3proxy at `:9000`). `src/lib/config.ts` builds the
+three deployed profiles from one function, so an environment's API and files
+hosts always name the same environment (its frames are only in its own
+store). Every files host serves the store from its root, so the SDK's images
+are under `public/static/sdk/v5` and frames under `public/generated`
+everywhere, local included. `tests/e2e/environment-contract.spec.ts` pins
+each profile's three URLs whole. The Shopify theme defaults to
 `development` and switches to `local` via `?tfr-source` (see README
 "Environments"). A `demo` profile for the hosted demo server existed until the
 server was retired (2026-11); `init` rejects the name now.

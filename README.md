@@ -205,17 +205,23 @@ assets bucket, so the SDK must read frames from that bucket.
 `tests/e2e/environment-contract.spec.ts` pins the pairings below;
 change the table and the test together.
 
-| `environment` | API host | Asset base | Release channel |
-|---|---|---|---|
-| `development` | `tfr.dev.thefittingroom.xyz` | `objects.infra.thefittingroom.xyz/tfr-assets-dev` | The highest published 5.x, via the theme's `PROD_URL` (`unpkg.com/@thefittingroom/shop-ui@5`); live on publish, `latest` is not involved |
-| `local` | `localhost:8080` | `localhost:9000/public/static/sdk/v5` (images), `localhost:9000/public/generated` (frames): the new store's layout (WEB-123) | Local `dist/index.js` from `npm run watch-serve`, selected with `?tfr-source=local` |
-| `production` | none yet | | `init` fails with "not available yet"; use `development` |
+| `environment` | API host | Files host (images under `public/static/sdk/v5`, frames under `public/generated`) |
+|---|---|---|
+| `development` | `api.d.thefittingroom.tech` | `files.d.thefittingroom.tech` |
+| `staging` | `api.s.thefittingroom.tech` | `files.s.thefittingroom.tech` |
+| `production` | `api.p.thefittingroom.tech` | `files.p.thefittingroom.tech` |
+| `local` | `localhost:8080` | `localhost:9000` (s3proxy); the local dist is selected with `?tfr-source=local` from `npm run watch-serve` |
 
-**SDK 6 needs the backend's own accounts** (tfr-backend `develop`, WEB-109),
-which the hosts above don't run yet. The new infrastructure's environments
-(dev, staging, production) get their profiles here when they have hostnames
-(WEB-123). Release 6.0.0 as a major only once its backend is live, and move
-the theme to `@6` with it: the theme's `@5` keeps stores on 5.x meanwhile.
+Hosts on the new infrastructure are `<service>.<env>.thefittingroom.tech`
+(WEB-123). A files host serves the object store from its root, so public
+paths keep their `public/` prefix, exactly as on the local stack.
+
+**The live theme loads `@5`**, the highest published 5.x, through its
+`PROD_URL` (`unpkg.com/@thefittingroom/shop-ui@5`), live on publish. 5.x
+talks to the old infrastructure. **SDK 6 needs the backend's own accounts**
+(tfr-backend `develop`, WEB-109), which run only on the new hosts above.
+Release 6.0.0 as a major only once its backend is live, and move the theme to
+`@6` with it.
 
 There was also a `demo` profile for the hosted demo server
 (`demo.thefittingroom.xyz`); the server was retired in 2026-11 and the
