@@ -284,7 +284,9 @@ three deployed profiles from one function, so an environment's API and files
 hosts always name the same environment (its frames are only in its own
 store). Every files host serves the store from its root, so the SDK's images
 are under `public/static/sdk/v5` and frames under `public/generated`
-everywhere, local included. `tests/e2e/environment-contract.spec.ts` pins
+everywhere, local included. The files under `public/static/sdk/` come from this repo's
+`static/sdk/` (Git LFS; README "Static files"): add or change one there, never
+only on a store. `tests/e2e/environment-contract.spec.ts` pins
 each profile's three URLs whole. The Shopify theme defaults to
 `development` and switches to `local` via `?tfr-source` (see README
 "Environments"). A `demo` profile for the hosted demo server existed until the
