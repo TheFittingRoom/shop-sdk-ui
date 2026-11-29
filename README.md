@@ -228,6 +228,20 @@ There was also a `demo` profile for the hosted demo server
 profile removed with it. `init` now refuses `environment: 'demo'` as an
 invalid environment.
 
+## Static files
+
+The images and video the SDK fetches at run time (from `config.asset.baseUrl`)
+live in this repo under `static/sdk/`, which mirrors the object store's
+`public/static/sdk/`. This repo is their source of truth (WEB-124): change a
+file here, by pull request, then copy it to each environment's store. The
+copy is by hand for now and automatic later. Images bundled into the build
+(`src/assets/`) aren't here.
+
+The media is stored with **Git LFS** (`.gitattributes`): install it
+(`brew install git-lfs`, then `git lfs install`) before cloning, or run
+`git lfs pull` afterwards. CI doesn't need these files: the build never
+reads them.
+
 ## Local development
 
 Run the SDK against the local backend stack from
