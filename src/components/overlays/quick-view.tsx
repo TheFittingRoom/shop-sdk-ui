@@ -27,7 +27,7 @@ import {
   TfrNameSvg,
   ZoomIcon,
 } from '@/lib/asset'
-import { getAuthManager } from '@/lib/firebase'
+import { getAuthManager } from '@/lib/auth'
 import { toggleFittingRoomItem } from '@/lib/fitting-room-storage'
 import { useTranslation } from '@/lib/locale'
 import { getLogger } from '@/lib/logger'

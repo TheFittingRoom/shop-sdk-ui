@@ -19,7 +19,7 @@ const RICH_BOOT = {
     vtoComposition: (route: { fulfill: (r: { json: unknown }) => Promise<void> }) =>
       route.fulfill({ json: TEST_VTO_COMPOSITION_12 }),
   },
-  firestoreDocs: { styles: { 'style-1': TEST_SEEDED_STYLE } },
+  styles: [TEST_SEEDED_STYLE],
 }
 
 // Smallest valid PNG (1x1, transparent). Served for frame requests so the

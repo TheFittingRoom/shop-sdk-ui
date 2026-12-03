@@ -2,19 +2,19 @@
 // the SDK boundary (TestHooks / API response shapes); the rest can stay loose
 // since the SDK is the only consumer and types are checked at use sites.
 
-import type { FirestoreUser } from '../../../src/api/gen/responses'
+import type { TestProfile } from '../mocks/api'
 
 export const TEST_BRAND_ID = 1
 export const TEST_UID = 'test-uid-1'
 export const TEST_EMAIL = 'test@example.com'
-export const TEST_ID_TOKEN = 'mock-id-token-abc123'
+export const TEST_SESSION_TOKEN = 'tfr_s_test-session-abc123'
 export const TEST_PRODUCT_EXTERNAL_ID = 'gid://shopify/Product/12345'
 export const TEST_PRODUCT_HANDLE = 'test-product'
 export const TEST_STYLE_ID = 999
 
 // A "happy path" user profile: avatar created, so the SDK treats the user as
 // fully onboarded and won't redirect to the GET_APP / LANDING overlays.
-export const TEST_USER_PROFILE: FirestoreUser = {
+export const TEST_USER_PROFILE: TestProfile = {
   brand_id: TEST_BRAND_ID,
   full_name: 'Test Shopper',
   job: '',
@@ -25,10 +25,6 @@ export const TEST_USER_PROFILE: FirestoreUser = {
   avatar_frames: [`user-${TEST_UID}/avatar-1/frames/image_0.jpg`, `user-${TEST_UID}/avatar-1/frames/image_1.jpg`],
   is_tos_accepted: true,
   is_gte_18: true,
-  // Timestamp fields are read via `firebaseDateToDayjs` only inside the
-  // login-throttle path, which MockAuthManager skips entirely — so plain
-  // sentinels are fine here. Cast keeps the FirestoreUser type honest.
-  created_at: { seconds: 0, nanoseconds: 0 } as unknown as FirestoreUser['created_at'],
 }
 
 // Minimal ExternalProduct shape for currentProduct on PDP-flavoured tests.
@@ -83,7 +79,7 @@ export const TEST_VTO_COMPOSITION = {
 
 // --- Rich VTO fixtures ----------------------------------------------------
 // These let a test exercise the full quick-view VTO flow: SDK boot → style
-// resolved from firestore → /v1/styles/<id>/recommendation returns sizes with
+// resolved by the style lookup → /v1/styles/<id>/recommendation returns sizes with
 // CSAs → /v1/vto-compositions returns multiple frames → AvatarFrameViewer
 // renders the first frame and useAutoRotate cycles through the rest.
 
@@ -126,10 +122,10 @@ export const TEST_SIZE_FIT_RECOMMENDATION = {
   ],
 }
 
-// One firestore-seeded style document. id matches the size-recommendation
+// One style the backend's lookup finds. id matches the size-recommendation
 // endpoint (/v1/styles/<id>/recommendation). external_id matches
-// TEST_PRODUCT_EXTERNAL_ID so the firestore lookup hits when quick-view
-// loads product data. Seed via bootSdk({ firestoreDocs: { styles: { ... } } }).
+// TEST_PRODUCT_EXTERNAL_ID so the lookup hits when quick-view loads product
+// data. Seed via bootSdk({ styles: [ ... ] }).
 export const TEST_SEEDED_STYLE = {
   id: TEST_STYLE_ID,
   brand_id: TEST_BRAND_ID,
@@ -284,6 +280,11 @@ export const TEST_CONTAINER_SIZE_FIT_RECOMMENDATION = {
 // children[].sizes and children[].colorway_size_assets are the leaf rows the
 // resolver walks. colorway_name on each child CSA MUST match the parent CSA's
 // colorway_name — that's the join key.
+// Shaped like GET /v1/brands/:id/styles answers a Set: each piece's asset rows
+// carry colorway_id but no colorway_name (the backend leaves it empty on rows
+// embedded in a style), and each piece lists its colorways, from which the SDK
+// takes the name. Adding colorway_name to these rows would hide the SDK's
+// lookup from every Set test.
 export const TEST_CONTAINER_SEEDED_STYLE = {
   id: TEST_CONTAINER_STYLE_ID,
   brand_id: TEST_BRAND_ID,
@@ -300,6 +301,7 @@ export const TEST_CONTAINER_SEEDED_STYLE = {
       size_system_id: 1,
       vertical_size_system_id: 0,
       sizes: [{ id: TEST_CONTAINER_CHILD_SHIRT_SIZE_ID, label: 'M', size_value_id: 5 }],
+      colorways: [{ id: 5100, name: 'default' }],
       colorway_size_assets: [
         {
           id: TEST_CONTAINER_CHILD_SHIRT_CSA_ID,
@@ -307,7 +309,6 @@ export const TEST_CONTAINER_SEEDED_STYLE = {
           size_id: TEST_CONTAINER_CHILD_SHIRT_SIZE_ID,
           style_id: 501,
           colorway_id: 5100,
-          colorway_name: 'default',
           sku: '',
           folder_storage_path: '',
           asset_container_name: '',
@@ -323,6 +324,7 @@ export const TEST_CONTAINER_SEEDED_STYLE = {
       size_system_id: 2,
       vertical_size_system_id: 2,
       sizes: [{ id: TEST_CONTAINER_CHILD_PANTS_SIZE_ID, label: '32/32', size_value_id: 48 }],
+      colorways: [{ id: 5200, name: 'default' }],
       colorway_size_assets: [
         {
           id: TEST_CONTAINER_CHILD_PANTS_CSA_ID,
@@ -330,7 +332,6 @@ export const TEST_CONTAINER_SEEDED_STYLE = {
           size_id: TEST_CONTAINER_CHILD_PANTS_SIZE_ID,
           style_id: 502,
           colorway_id: 5200,
-          colorway_name: 'default',
           sku: '',
           folder_storage_path: '',
           asset_container_name: '',
@@ -346,11 +347,11 @@ export const TEST_CONTAINER_SEEDED_STYLE = {
 
 // A signed-up shopper who hasn't scanned (WEB-25): no avatar of their own, so
 // they try on with the demo avatar for their gender.
-export const TEST_DEMO_USER_PROFILE: FirestoreUser = {
+export const TEST_DEMO_USER_PROFILE: TestProfile = {
   ...TEST_USER_PROFILE,
   avatar_status: 'NOT_CREATED',
   avatar_gender: '',
-  avatar_frames: undefined,
+  avatar_frames: [],
   gender: 'female',
 }
 

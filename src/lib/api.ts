@@ -1,24 +1,18 @@
 import type {
-  // FirestoreColorwaySizeAsset,
-  // FirestoreGarmentCategory,
-  // FirestoreMeasurementLocation,
-  // FirestoreStyle,
-  // FirestoreStyleCategory,
-  // FirestoreStyleGarmentCategory,
-  // FirestoreUser,
   ColorwaySizeAsset,
   DemoAvatar,
+  Me,
   MeasurementLocationFit as GenMeasurementLocationFit,
   Size,
+  Style,
   SizeFit as GenSizeFit,
   SizeFitRecommendation as GenSizeFitRecommendation,
   StyleCategory,
   StyleCategoryGroup,
   VtoCompositionResponse,
 } from '@/api/gen/responses'
-import type { User as UserRequest } from '@/api/gen/requests'
-import type { UserProfile } from '@/lib/firebase'
-import { getAuthManager } from '@/lib/firebase'
+import type { UserProfile } from '@/lib/auth'
+import { getAuthManager } from '@/lib/auth'
 import { getStaticData, useMainStore } from '@/lib/store'
 import type { DemoGender } from '@/lib/user-avatar'
 import { AvatarKeyTracker, avatarKey } from '@/lib/user-avatar'
@@ -113,6 +107,18 @@ interface ApiRequestParams {
   timeoutMs?: number
 }
 
+// ApiError is a failed API call, with its HTTP status: a 404 can mean "none"
+// to the caller, and a 401 has already signed the shopper out.
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 async function execApiRequest<T>(params: ApiRequestParams): Promise<T> {
   const authManager = getAuthManager()
   const { useCache, useToken, method, endpoint, body, timeoutMs } = params
@@ -155,6 +161,11 @@ async function execApiRequest<T>(params: ApiRequestParams): Promise<T> {
   }
 
   if (!response.ok) {
+    // The backend no longer accepts the session (signed out elsewhere, or a
+    // password change ended it): the shopper is signed out here too.
+    if (response.status === 401 && useToken) {
+      authManager.handleUnauthorized()
+    }
     // Surface the backend's error message (helpers.Error returns
     // `{"error": "..."}`) so callers can show something meaningful.
     let detail = ''
@@ -166,7 +177,7 @@ async function execApiRequest<T>(params: ApiRequestParams): Promise<T> {
     } catch {
       // Body absent or not JSON — fall back to the status code.
     }
-    throw new Error(detail || `API request failed with status ${response.status}`)
+    throw new ApiError(response.status, detail || `API request failed with status ${response.status}`)
   }
   let data: T
   if (response.status === 204) {
@@ -209,33 +220,32 @@ export async function getStyleCategoryGroups(): Promise<StyleCategoryGroup[]> {
   })
 }
 
-// putUser creates (or updates) the signed-in user's account record — the
-// second half of sign-up, after the Firebase account exists. The backend
-// requires the 18+ and terms flags on every call.
-export async function putUser(body: Omit<UserRequest, 'first_name' | 'last_name' | 'job'>): Promise<void> {
-  const uid = getAuthManager().getAuthUser()?.uid
-  if (!uid) {
-    throw new Error('No authenticated user')
+// getStyleByBrandExternalId finds a brand's style by the merchant's product
+// id, or null when the brand has none (404). Shoppers see published styles
+// only.
+export async function getStyleByBrandExternalId(brandId: number, externalId: string): Promise<Style | null> {
+  try {
+    return await execApiRequest<Style>({
+      useToken: true,
+      method: 'GET',
+      endpoint: `/v1/brands/${brandId}/styles?external_id=${encodeURIComponent(externalId)}`,
+    })
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null
+    }
+    throw error
   }
-  await execApiRequest<unknown>({
-    useToken: true,
-    method: 'PUT',
-    endpoint: `/v1/users/${uid}`,
-    body: { ...body },
-  })
 }
 
-// putUserGender sets the signed-in user's gender, which picks their demo
-// avatar. For accounts created before sign-up asked for one.
-export async function putUserGender(gender: DemoGender): Promise<void> {
-  const uid = getAuthManager().getAuthUser()?.uid
-  if (!uid) {
-    throw new Error('No authenticated user')
-  }
-  await execApiRequest<unknown>({
+// patchMeGender sets the signed-in user's gender, which picks their demo
+// avatar (for accounts created without one, e.g. in the app). Answers with
+// the updated profile.
+export async function patchMeGender(gender: DemoGender): Promise<Me> {
+  return await execApiRequest<Me>({
     useToken: true,
-    method: 'PUT',
-    endpoint: `/v1/users/${uid}/gender`,
+    method: 'PATCH',
+    endpoint: '/v1/me',
     body: { gender },
   })
 }

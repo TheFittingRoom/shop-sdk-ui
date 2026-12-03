@@ -66,7 +66,7 @@ async function bootDesktopFittingRoom(page: Page, vtoItems?: { colorway_size_ass
   )
 
   await bootSdk(page, {
-    firestoreDocs: { styles: { 'test-style': TEST_SEEDED_STYLE } },
+    styles: [TEST_SEEDED_STYLE],
     apiOverrides: {
       sizeRecommendation: (route) => route.fulfill({ json: TEST_SIZE_FIT_RECOMMENDATION }),
       styleCategories: (route) => route.fulfill({ json: [TSHIRT_CATEGORY] }),
@@ -185,7 +185,7 @@ async function bootTwoSectionFittingRoom(page: Page) {
 
   await bootSdk(page, {
     productCatalog: [TEST_CURRENT_PRODUCT_B],
-    firestoreDocs: { styles: { 'test-style': TEST_SEEDED_STYLE, 'test-style-b': TEST_SEEDED_STYLE_B } },
+    styles: [TEST_SEEDED_STYLE, TEST_SEEDED_STYLE_B],
     apiOverrides: {
       sizeRecommendation: (route) =>
         route.fulfill({

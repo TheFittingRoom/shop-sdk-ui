@@ -1,4 +1,4 @@
-import type { UserProfile } from '@/lib/firebase'
+import type { UserProfile } from '@/lib/auth'
 
 // Which avatar a signed-in shopper tries on with (WEB-25).
 //

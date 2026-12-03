@@ -1,4 +1,4 @@
-import { getAuthManager } from '@/lib/firebase'
+import { getAuthManager } from '@/lib/auth'
 import { getLogger } from '@/lib/logger'
 import { getStaticData, useMainStore } from '@/lib/store'
 
@@ -27,9 +27,8 @@ export interface FittingRoomItem {
 
 export const STORAGE_KEY = 'tfr:fitting-room:v1'
 
-// The bucket key used when no shopper is logged in. Firebase UIDs are
-// non-empty base64-ish strings, so a distinctive sentinel avoids any
-// theoretical collision.
+// The bucket key used when no shopper is logged in. User ids are non-empty
+// UUIDs, so a distinctive sentinel avoids any theoretical collision.
 const ANONYMOUS_BUCKET_KEY = '__anonymous__'
 
 const logger = getLogger('fitting-room-storage')
@@ -47,7 +46,7 @@ type UserBuckets = Record<string, FittingRoomItem[]>
 type StoredShape = Record<string, UserBuckets | FittingRoomItem[]>
 
 // Module-level state, kept in sync with the currently-authenticated
-// Firebase user by the auth listener registered in _init. Fitting-room
+// user by the auth listener registered in _init. Fitting-room
 // reads/writes route through this key so the same public
 // readFittingRoom/writeFittingRoom API keeps working for callers
 // (store.ts mutations) without them having to know about user scoping.

@@ -17,7 +17,7 @@ const BOOT = {
     vtoComposition: (route: { fulfill: (r: { json: unknown }) => Promise<void> }) =>
       route.fulfill({ json: TEST_VTO_COMPOSITION_12 }),
   },
-  firestoreDocs: { styles: { 'style-1': TEST_SEEDED_STYLE } },
+  styles: [TEST_SEEDED_STYLE],
 }
 
 const avatar = (page: Page) => page.locator('img[src*="image_"]')

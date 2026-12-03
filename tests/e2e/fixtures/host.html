@@ -116,12 +116,12 @@
             window.__TFR_TEST_ADDS__ = [...(window.__TFR_TEST_ADDS__ || []), { externalId, opts }]
           },
           getOverlayTopOffset: () => 0,
-          // Exposes the Firebase mocks so tests can switch user or edit a doc
-          // while an overlay stays open.
+          // Exposes the auth manager so tests can sign in or refresh the
+          // profile while an overlay stays open.
           testHooks: cfg.testHooks && {
             ...cfg.testHooks,
-            onMocks: (mocks) => {
-              window.__TFR_TEST_MOCKS__ = mocks
+            onAuth: (auth) => {
+              window.__TFR_TEST_AUTH__ = auth
             },
           },
         })

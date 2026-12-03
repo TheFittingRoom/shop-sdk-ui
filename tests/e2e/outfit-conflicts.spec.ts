@@ -97,18 +97,16 @@ async function bootFittingRoom(
   )
   await bootSdk(page, {
     productCatalog: [TEST_CURRENT_PRODUCT_B, TEST_CONTAINER_CURRENT_PRODUCT],
-    firestoreDocs: {
-      styles: {
-        'test-style': { ...TEST_SEEDED_STYLE, ...styles.first },
-        'test-style-b': { ...TEST_SEEDED_STYLE_B, style_category_name: secondProductCategory, ...styles.second },
-        'container-style-1': {
-          ...TEST_CONTAINER_SEEDED_STYLE,
-          children: TEST_CONTAINER_SEEDED_STYLE.children.map((child, i) =>
-            i === 0 ? { ...child, ...styles.setTop } : child,
-          ),
-        },
+    styles: [
+      { ...TEST_SEEDED_STYLE, ...styles.first },
+      { ...TEST_SEEDED_STYLE_B, style_category_name: secondProductCategory, ...styles.second },
+      {
+        ...TEST_CONTAINER_SEEDED_STYLE,
+        children: TEST_CONTAINER_SEEDED_STYLE.children.map((child, i) =>
+          i === 0 ? { ...child, ...styles.setTop } : child,
+        ),
       },
-    },
+    ],
     apiOverrides: {
       sizeRecommendation: (route) => {
         const url = route.request().url()
